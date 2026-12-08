@@ -1,0 +1,273 @@
+{
+ "_note": "Crédits par token (grille 1min relevée le 2026-12-06). Facturation réelle constatée = 3 x ces valeurs (price_multiplier dans onemin_config.json).",
+ "models": {
+  "deepseek-flash": {
+   "in": 0.3,
+   "out": 1.2
+  },
+  "deepseek-v4-pro": {
+   "in": 1.32,
+   "out": 3.96
+  },
+  "glm-5": {
+   "in": 1,
+   "out": 3.2
+  },
+  "glm-5.1": {
+   "in": 1.4,
+   "out": 4.4
+  },
+  "glm-5.2": {
+   "in": 1.4,
+   "out": 4.4
+  },
+  "glm-5.3": {
+   "in": 1.4,
+   "out": 4.4
+  },
+  "glm-5.3-flash": {
+   "in": 0.15,
+   "out": 0.5
+  },
+  "gpt-4.1": {
+   "in": 2,
+   "out": 8
+  },
+  "gpt-4.1-mini": {
+   "in": 0.4,
+   "out": 1.6
+  },
+  "gpt-4o": {
+   "in": 2.5,
+   "out": 10
+  },
+  "gpt-4o-mini": {
+   "in": 0.15,
+   "out": 0.6
+  },
+  "gpt-5": {
+   "in": 1.25,
+   "out": 10
+  },
+  "gpt-5-mini": {
+   "in": 0.25,
+   "out": 2
+  },
+  "gpt-5-nano": {
+   "in": 0.05,
+   "out": 0.4
+  },
+  "gpt-5.1": {
+   "in": 1.25,
+   "out": 10
+  },
+  "gpt-5.2": {
+   "in": 1.75,
+   "out": 14
+  },
+  "gpt-5.4": {
+   "in": 2.5,
+   "out": 15
+  },
+  "gpt-5.4-mini": {
+   "in": 0.75,
+   "out": 4.5
+  },
+  "gpt-5.4-nano": {
+   "in": 0.2,
+   "out": 1.25
+  },
+  "gpt-5.5": {
+   "in": 5,
+   "out": 30
+  },
+  "gpt-5.6-luna": {
+   "in": 1,
+   "out": 6
+  },
+  "gpt-5.6-sol": {
+   "in": 5,
+   "out": 30
+  },
+  "gpt-5.6-terra": {
+   "in": 2.5,
+   "out": 15
+  },
+  "gpt-6-astra": {
+   "in": 10,
+   "out": 50
+  },
+  "gpt-6-luna": {
+   "in": 0.1,
+   "out": 0.5
+  },
+  "gpt-6-sol": {
+   "in": 2,
+   "out": 10
+  },
+  "gpt-6.1-sol": {
+   "in": 2,
+   "out": 10
+  },
+  "gpt-6.1-terra": {
+   "in": 1,
+   "out": 5
+  },
+  "gpt-6.2-astra": {
+   "in": 8,
+   "out": 40
+  },
+  "gpt-6.2-sol": {
+   "in": 2,
+   "out": 10
+  },
+  "magistral-medium-latest": {
+   "in": 2,
+   "out": 5
+  },
+  "magistral-small-latest": {
+   "in": 0.5,
+   "out": 1.5
+  },
+  "meta/muse-ember": {
+   "in": 0.1,
+   "out": 0.5
+  },
+  "meta/muse-spark-1.1": {
+   "in": 1.25,
+   "out": 4.25
+  },
+  "meta/muse-spark-1.2": {
+   "in": 1.25,
+   "out": 4.25
+  },
+  "meta/muse-spark-1.3": {
+   "in": 1.25,
+   "out": 4.25
+  },
+  "meta/muse-wonder": {
+   "in": 4,
+   "out": 20
+  },
+  "ministral-14b-latest": {
+   "in": 0.2,
+   "out": 0.2
+  },
+  "mistral-large-2512": {
+   "in": 0.5,
+   "out": 1.5
+  },
+  "mistral-large-4": {
+   "in": 0.7,
+   "out": 2.1
+  },
+  "mistral-large-latest": {
+   "in": 2,
+   "out": 6
+  },
+  "mistral-medium-3-5": {
+   "in": 1.5,
+   "out": 7.5
+  },
+  "mistral-medium-latest": {
+   "in": 0.4,
+   "out": 2
+  },
+  "mistral-small-2603": {
+   "in": 0.15,
+   "out": 0.6
+  },
+  "mistral-small-latest": {
+   "in": 0.1,
+   "out": 0.3
+  },
+  "moonshotai/kimi-k2.6": {
+   "in": 0.95,
+   "out": 4
+  },
+  "moonshotai/kimi-k2.7-code": {
+   "in": 0.95,
+   "out": 4
+  },
+  "moonshotai/kimi-k3.1-pro": {
+   "in": 2,
+   "out": 10
+  },
+  "o3": {
+   "in": 2,
+   "out": 8
+  },
+  "open-mistral-nemo": {
+   "in": 0.15,
+   "out": 0.15
+  },
+  "qwen-flash": {
+   "in": 0.25,
+   "out": 2
+  },
+  "qwen-max": {
+   "in": 1.6,
+   "out": 6.4
+  },
+  "qwen-plus": {
+   "in": 0.4,
+   "out": 1.2
+  },
+  "qwen3.6-flash": {
+   "in": 0.25,
+   "out": 1.5
+  },
+  "qwen3.6-plus": {
+   "in": 0.5,
+   "out": 3
+  },
+  "qwen3.7-flash": {
+   "in": 0.03,
+   "out": 0.13
+  },
+  "qwen3.7-max": {
+   "in": 2.5,
+   "out": 7.5
+  },
+  "qwen3.7-plus": {
+   "in": 0.4,
+   "out": 1.6
+  },
+  "qwen3.8-flash": {
+   "in": 0.15,
+   "out": 0.47
+  },
+  "qwen3.8-max": {
+   "in": 2,
+   "out": 6
+  },
+  "qwen4-max": {
+   "in": 1.5,
+   "out": 4.5
+  },
+  "us.anthropic.claude-haiku-5-5": {
+   "in": 0.11,
+   "out": 0.55
+  },
+  "us.anthropic.claude-sonnet-5-5": {
+   "in": 2.2,
+   "out": 11
+  },
+  "us.anthropic.claude-sonnet-4-6": {
+   "in": 3.3,
+   "out": 16.5
+  },
+  "us.anthropic.claude-opus-5-5": {
+   "in": 4.4,
+   "out": 22
+  },
+  "us.anthropic.claude-opus-4-8": {
+   "in": 5.5,
+   "out": 27.5
+  },
+  "us.anthropic.claude-fable-5-2": {
+   "in": 8.8,
+   "out": 44
+  }
+ }
+}

@@ -1,0 +1,12 @@
+# Données locales et personnelles — ne jamais publier
+onemin_config.json
+onemin_usage.jsonl
+.redact_salt
+backups/
+1min_images/
+1min_audio/
+1min_video/
+1min_output/
+.env
+__pycache__/
+*.pyc

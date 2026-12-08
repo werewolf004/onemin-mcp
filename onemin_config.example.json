@@ -1,0 +1,7 @@
+{
+ "_aide": "Relu à chaque appel, pas besoin de redémarrer. Plafonds en crédits 1min. max_credits sur un appel les remplace pour cet appel.",
+ "max_call_credits": 50000,
+ "max_day_credits": 500000,
+ "price_multiplier": 3.0,
+ "redact_terms": []
+}
