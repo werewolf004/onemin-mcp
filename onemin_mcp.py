@@ -33,30 +33,16 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 BASE = "https://api.1min.ai"
-SERVER_INFO = {"name": "onemin", "version": "0.6.0"}
+SERVER_INFO = {"name": "onemin", "version": "0.7.0"}
 DEFAULT_CHAT_MODEL = "us.anthropic.claude-haiku-5-5"
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
-
-# Guide de choix, lu par Claude dans toutes les sessions (tarifs relevés le 2026-12-06, crédits/token de sortie).
-MODEL_GUIDE = (
-    "Choix du modèle (crédits par token de sortie) — "
-    "MASSE / tâches simples (classer, renommer, extraire, traduire court) : us.anthropic.claude-haiku-5-5 (0,55, défaut), "
-    "qwen3.8-flash (0,47), qwen3.7-flash (0,13, le moins cher). "
-    "Attention : les modèles qui raisonnent (gpt-5*, gpt-6*, o3, magistral) facturent aussi leurs tokens de "
-    "réflexion invisibles (gpt-5-nano : ~600 tokens pour une phrase), donc ils coûtent plus que leur tarif ne laisse croire. "
-    "COURANT (résumés, rédaction, code simple) : deepseek-flash (1,2), gpt-5-mini (2), mistral-large-4 (2,1). "
-    "SÉRIEUX (analyse, relecture de code, longs textes) : deepseek-v4-pro (3,96), moonshotai/kimi-k2.7-code (4, code), "
-    "qwen4-max (4,5), gpt-6.1-terra (5). "
-    "HAUT DE GAMME : us.anthropic.claude-sonnet-5-5 (11), gpt-6.2-sol (10), moonshotai/kimi-k3.1-pro (10). "
-    "PREMIUM, seulement si l'utilisateur le demande ou si c'est vraiment difficile : us.anthropic.claude-opus-5-5 (22), "
-    "gpt-5.5 (30), us.anthropic.claude-fable-5-2 (44). "
-    "Prendre le moins cher qui suffit ; dire à l'utilisateur quel modèle est utilisé. Liste complète : onemin_list_models."
-)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.environ.get("ONEMIN_LOG") or os.path.join(HERE, "onemin_usage.jsonl")
 BACKUP_DIR = os.environ.get("ONEMIN_BACKUP_DIR") or os.path.join(HERE, "backups")
-DOC_EXTS = {".pdf", ".docx", ".doc"}
+DOC_EXTS = {".pdf", ".doc"}                              # envoyés en pièce jointe à 1min
+OFFICE_EXTS = {".docx", ".docm", ".xlsx", ".xlsm", ".pptx"}  # convertis en texte localement
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}  # envoyés au modèle (vision)
 CURRENT_TOOL = "?"
 
 import threading  # noqa: E402
@@ -69,6 +55,8 @@ DEFAULT_CONFIG = {
     "max_day_credits": 500_000,      # refus si le journal du jour + l'estimation dépasse ce montant
     "price_multiplier": 3.0,         # facturation réelle constatée = 3 x la grille 1min
     "redact_terms": [],              # mots toujours masqués avec redact=true (noms de machines, de personnes…)
+    "chunk_chars": 150_000,          # au-delà, un texte est découpé en parties puis synthétisé
+    "max_file_chars": 5_000_000,     # taille maximale d'un fichier lu
 }
 
 
@@ -216,13 +204,13 @@ def _new_conversation(model: str, title: str) -> str:
 
 def _chat_once(prompt: str, model: str, web_search: bool, system: str | None,
                conversation_id: str | None = None, history_limit: int = 10,
-               attachments: list[str] | None = None) -> str:
-    return _chat_call(prompt, model, web_search, system, conversation_id, history_limit, attachments)[0]
+               attachments: list[str] | None = None, images: list[str] | None = None) -> str:
+    return _chat_call(prompt, model, web_search, system, conversation_id, history_limit, attachments, images)[0]
 
 
 def _chat_call(prompt: str, model: str, web_search: bool, system: str | None,
                conversation_id: str | None = None, history_limit: int = 10,
-               attachments: list[str] | None = None) -> tuple[str, dict]:
+               attachments: list[str] | None = None, images: list[str] | None = None) -> tuple[str, dict]:
     full = f"{system.strip()}\n\n{prompt}" if system else prompt
     settings: dict = {}
     if web_search:
@@ -233,8 +221,12 @@ def _chat_call(prompt: str, model: str, web_search: bool, system: str | None,
         settings["historySettings"] = {"isMixed": False, "historyMessageLimit": history_limit}
     if settings:
         po["settings"] = settings
-    if attachments:
-        po["attachments"] = {"files": attachments}
+    if attachments or images:
+        po["attachments"] = {}
+        if attachments:
+            po["attachments"]["files"] = attachments
+        if images:
+            po["attachments"]["images"] = images
     try:
         res = _native("/api/chat-with-ai", {"type": "UNIFY_CHAT_WITH_AI", "model": model, "promptObject": po})
     except ApiTimeout as e:
@@ -248,6 +240,7 @@ def _chat_call(prompt: str, model: str, web_search: bool, system: str | None,
         _log(None, model, "UNIFY_CHAT_WITH_AI", "réponse inattendue")
         raise ApiError(f"Réponse inattendue : {json.dumps(res)[:1500]}")
     _log(rec)
+    _learn_price(model, rec)
     out = rec.get("aiRecordDetail", {}).get("resultObject", [])
     text = "\n".join(str(x) for x in out) if isinstance(out, list) else str(out)
     if rec.get("status") not in (None, "SUCCESS"):
@@ -255,13 +248,118 @@ def _chat_call(prompt: str, model: str, web_search: bool, system: str | None,
     return text, rec
 
 
-MAX_FILE_CHARS = 400_000
+def _max_chars() -> int:
+    return int(_config()["max_file_chars"])
 
 
-def _read_text(path: str, max_chars: int = MAX_FILE_CHARS) -> str:
+def _office_text(path: str) -> str:
+    """Texte d'un Word (.docx), Excel (.xlsx) ou PowerPoint (.pptx), extrait localement (stdlib)."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+    W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    RID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    PR = "{http://schemas.openxmlformats.org/package/2006/relationships}Relationship"
+    ext = os.path.splitext(path)[1].lower()
+    try:
+        z = zipfile.ZipFile(path)
+    except (zipfile.BadZipFile, OSError) as e:
+        raise ApiError(f"Fichier Office illisible ({e}) : {path}") from None
+
+    def xml(name: str):
+        info = z.getinfo(name)
+        if info.file_size > 300_000_000:
+            raise ApiError(f"Partie {name} trop volumineuse : {path}")
+        return ET.fromstring(z.read(name))
+
+    def natural(name: str) -> int:
+        m = re.search(r"(\d+)\.xml$", name)
+        return int(m.group(1)) if m else 0
+
+    try:
+        with z:
+            if ext in (".docx", ".docm"):
+                root = xml("word/document.xml")
+                lines = []
+                for para in root.iter(W + "p"):
+                    parts = []
+                    for el in para.iter():
+                        if el.tag == W + "t" and el.text:
+                            parts.append(el.text)
+                        elif el.tag == W + "tab":
+                            parts.append("\t")
+                        elif el.tag in (W + "br", W + "cr"):
+                            parts.append("\n")
+                    lines.append("".join(parts))
+                return "\n".join(lines).strip()
+
+            if ext in (".xlsx", ".xlsm"):
+                shared = []
+                if "xl/sharedStrings.xml" in z.namelist():
+                    shared = ["".join(t.text or "" for t in si.iter(S + "t")) for si in xml("xl/sharedStrings.xml").iter(S + "si")]
+                rels = {r.get("Id"): r.get("Target") for r in xml("xl/_rels/workbook.xml.rels").iter(PR)}
+                out = []
+                for sh in xml("xl/workbook.xml").iter(S + "sheet"):
+                    target = rels.get(sh.get(RID), "")
+                    target = target.lstrip("/")
+                    target = target if target.startswith("xl/") else "xl/" + target
+                    if target not in z.namelist():
+                        continue
+                    out.append(f"### Feuille : {sh.get('name')}")
+                    for row in xml(target).iter(S + "row"):
+                        cells: dict[int, str] = {}
+                        for c in row.iter(S + "c"):
+                            ref = re.match(r"([A-Z]+)", c.get("r") or "")
+                            col = 0
+                            for ch in (ref.group(1) if ref else ""):
+                                col = col * 26 + ord(ch) - 64
+                            col = col or (max(cells) + 1 if cells else 1)
+                            t, v = c.get("t"), c.find(S + "v")
+                            if t == "s" and v is not None and v.text is not None:
+                                val = shared[int(v.text)] if int(v.text) < len(shared) else ""
+                            elif t == "inlineStr":
+                                val = "".join(x.text or "" for x in c.iter(S + "t"))
+                            else:
+                                val = v.text if v is not None and v.text is not None else ""
+                            cells[col] = val.replace("\t", " ").replace("\n", " ")
+                        if any(cells.values()):
+                            out.append("\t".join(cells.get(i, "") for i in range(1, max(cells) + 1)))
+                return "\n".join(out).strip()
+
+            if ext == ".pptx":
+                out = []
+                slides = sorted((n for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)), key=natural)
+                for n in slides:
+                    out.append(f"### Diapositive {natural(n)}")
+                    for para in xml(n).iter(A + "p"):
+                        line = "".join(t.text or "" for t in para.iter(A + "t")).strip()
+                        if line:
+                            out.append(line)
+                    notes = f"ppt/notesSlides/notesSlide{natural(n)}.xml"
+                    if notes in z.namelist():
+                        txt = [("".join(t.text or "" for t in para.iter(A + "t"))).strip() for para in xml(notes).iter(A + "p")]
+                        txt = [t for t in txt if t and not t.isdigit()]
+                        if txt:
+                            out.append("Notes : " + " ".join(txt))
+                return "\n".join(out).strip()
+    except KeyError as e:
+        raise ApiError(f"Structure Office inattendue ({e}) : {path}") from None
+    except ET.ParseError as e:
+        raise ApiError(f"XML Office invalide ({e}) : {path}") from None
+    raise ApiError(f"Format non pris en charge : {path}")
+
+
+def _read_text(path: str, max_chars: int | None = None) -> str:
+    max_chars = max_chars or _max_chars()
     path = os.path.abspath(os.path.expanduser(path))
     if not os.path.isfile(path):
         raise ApiError(f"Fichier introuvable : {path}")
+    if os.path.splitext(path)[1].lower() in OFFICE_EXTS:
+        text = _office_text(path)
+        if len(text) > max_chars:
+            raise ApiError(f"Fichier trop long ({len(text)} caractères, limite {max_chars}) : {path}")
+        return text
     with open(path, "rb") as f:
         raw = f.read()
     if b"\x00" in raw[:4096]:
@@ -343,16 +441,109 @@ def _upload_doc(path: str) -> str:
     return fid
 
 
-def _prepare_files(files: list[str]) -> tuple[str, list[str]]:
-    """Texte à ajouter au prompt (fichiers texte) et identifiants de pièces jointes (PDF/DOCX)."""
-    extra, attach = "", []
+def _is_image(path: str) -> bool:
+    return os.path.splitext(path)[1].lower() in IMAGE_EXTS
+
+
+def _upload_image(path: str) -> str:
+    if os.path.getsize(path) > 20_000_000:
+        raise ApiError(f"Image trop lourde (20 Mo max) : {path}")
+    return _upload(path)["key"]
+
+
+def _prepare_files(files: list[str]) -> tuple[str, list[str], list[str]]:
+    """Texte à ajouter au prompt (fichiers texte et Office), identifiants de pièces jointes (PDF, .doc)
+    et clés d'images (vision)."""
+    extra, attach, images = "", [], []
     for f in files:
         if _is_doc(f):
             attach.append(_upload_doc(f))
             extra += f"\n\n(Document joint : {os.path.basename(f)})"
+        elif _is_image(f):
+            images.append(_upload_image(f))
+            extra += f"\n\n(Image jointe : {os.path.basename(f)})"
         else:
             extra += f"\n\n===== Fichier : {os.path.basename(f)} =====\n{_read_text(f)}"
-    return extra, attach
+    return extra, attach, images
+
+
+# ---------------------------------------------------------------- découpage des textes longs
+
+def _chunk_size(args: dict) -> int:
+    return max(5_000, int(args.get("chunk_chars") or _config()["chunk_chars"]))
+
+
+def _split(text: str, size: int) -> list[str]:
+    """Découpe en morceaux d'au plus size caractères, de préférence sur des fins de ligne."""
+    parts, start = [], 0
+    while start < len(text):
+        end = min(start + size, len(text))
+        if end < len(text):
+            cut = text.rfind("\n", start + size // 2, end)
+            end = cut + 1 if cut > 0 else end
+        parts.append(text[start:end])
+        start = end
+    return parts
+
+
+def _calls_for(chars: int, size: int) -> int:
+    """Nombre d'appels prévus pour un texte : 1, ou n parties + synthèse(s)."""
+    if chars <= size:
+        return 1
+    n = -(-chars // size)
+    return n + 1 + n // 10
+
+
+def _ask(instruction: str, body: str, model: str, system: str | None, red: "Redactor | None",
+         size: int, attach: list[str] | None = None, images: list[str] | None = None,
+         web: bool = False, conv: str | None = None, hist: int = 10) -> tuple[str, int, int]:
+    """Envoie instruction + body. Si body dépasse size : traite chaque partie, puis fait la synthèse.
+    Masque avant l'envoi et démasque la réponse si red est fourni. Renvoie (texte, crédits, appels)."""
+    if red:
+        instruction, body, system = red.mask(instruction), red.mask(body), red.mask(system)
+    credits = calls = 0
+
+    def call(prompt: str, final: bool) -> str:
+        nonlocal credits, calls
+        text, rec = _chat_call(prompt, model, web and final, system, conv if final else None, hist,
+                               attach if final else None, images if final else None)
+        credits += (rec.get("metadata") or {}).get("credit") or 0
+        calls += 1
+        return text
+
+    if len(body) <= size:
+        text = call(instruction + body, True)
+    else:
+        chunks = _split(body, size)
+        n = len(chunks)
+
+        def part(i_c: tuple[int, str]) -> str:
+            i, c = i_c
+            return call(f"{instruction}\n\n(Partie {i}/{n} d'un contenu trop long pour un seul envoi : traite "
+                        f"seulement cette partie ; une synthèse de toutes les parties sera faite ensuite.)\n{c}", False)
+
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            partials = list(ex.map(part, enumerate(chunks, 1)))
+        # synthèse, éventuellement en plusieurs étages si les résultats partiels sont eux-mêmes trop longs
+        while True:
+            joined = "\n\n".join(f"===== Résultat de la partie {i} =====\n{t}" for i, t in enumerate(partials, 1))
+            if len(joined) <= size or len(partials) == 1:
+                break
+            groups, cur = [], []
+            for t in partials:
+                if cur and sum(len(x) for x in cur) + len(t) > size:
+                    groups.append(cur)
+                    cur = []
+                cur.append(t)
+            groups.append(cur)
+            partials = [call(f"Fusionne ces résultats partiels en un seul, sans perdre d'information utile :\n\n"
+                             + "\n\n".join(g), False) for g in groups]
+        text = call(f"Consigne d'origine : {instruction}\n\nLe contenu était trop long et a été traité en {n} parties. "
+                    f"Voici les résultats partiels. Produis la réponse finale unique et cohérente, comme si tu avais "
+                    f"traité le contenu entier, sans répétitions et sans mentionner le découpage.\n\n{joined}", True)
+    if red:
+        text = red.unmask(text)
+    return text, credits, calls
 
 
 # ---------------------------------------------------------------- budget
@@ -369,21 +560,101 @@ def _prices() -> dict:
         return {}
 
 
+IMAGE_TOKENS = 1600  # estimation prudente du coût d'une image en tokens d'entrée
+
+
+_PRICE_LOCK = threading.Lock()
+
+
+def _learn_price(model: str, rec: dict) -> None:
+    """Met à jour gratuitement la grille à partir de la réponse (modelDetail.creditMetadata)."""
+    md = rec.get("modelDetail") or {}
+    cm = md.get("creditMetadata") or {}
+    if cm.get("INPUT") is None or cm.get("OUTPUT") is None:
+        return
+    new = {"in": cm["INPUT"], "out": cm["OUTPUT"]}
+    try:
+        with _PRICE_LOCK:
+            try:
+                with open(PRICES_PATH, encoding="utf-8") as f:
+                    data = json.load(f)
+            except (OSError, ValueError):
+                data = {"models": {}}
+            models = data.setdefault("models", {})
+            old = models.get(model) or {}
+            entry = {**old, **new, "name": md.get("name") or old.get("name"),
+                     "ctx": cm.get("CONTEXT") or old.get("ctx"), "maxout": cm.get("MAX_OUTPUT_TOKEN") or old.get("maxout"),
+                     "checked": time.strftime("%Y-%m-%d")}
+            changed = (old.get("in"), old.get("out")) != (new["in"], new["out"])
+            if not changed and old.get("checked") == entry["checked"]:
+                return
+            models[model] = {k: v for k, v in entry.items() if v is not None}
+            if changed:
+                data.setdefault("changes", []).append({"date": time.strftime("%Y-%m-%d"), "model": model,
+                                                       "old": [old.get("in"), old.get("out")] if old else None,
+                                                       "new": [new["in"], new["out"]]})
+            tmp = PRICES_PATH + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, PRICES_PATH)
+    except OSError:
+        pass
+
+
+GUIDE_TIERS = [
+    ("MASSE / tâches simples (classer, renommer, extraire, traduire court)",
+     [("us.anthropic.claude-haiku-5-5", "défaut"), ("qwen3.8-flash", ""), ("qwen3.7-flash", "le moins cher")]),
+    ("COURANT (résumés, rédaction, code simple)", [("deepseek-flash", ""), ("gpt-5-mini", ""), ("mistral-large-4", "")]),
+    ("SÉRIEUX (analyse, relecture de code, longs textes)",
+     [("deepseek-v4-pro", ""), ("moonshotai/kimi-k2.7-code", "code"), ("qwen4-max", ""), ("gpt-6.1-terra", "")]),
+    ("HAUT DE GAMME", [("us.anthropic.claude-sonnet-5-5", ""), ("gpt-6.2-sol", ""), ("moonshotai/kimi-k3.1-pro", "")]),
+    ("PREMIUM, seulement si l'utilisateur le demande ou si c'est vraiment difficile",
+     [("us.anthropic.claude-opus-5-5", ""), ("gpt-5.5", ""), ("us.anthropic.claude-fable-5-2", "")]),
+]
+
+
+def _model_guide() -> str:
+    """Guide de choix lu par Claude, construit à partir de la grille de prix (réels = grille x multiplicateur)."""
+    prices, mult = _prices(), float(_config()["price_multiplier"])
+
+    def fmt(m: str, note: str) -> str:
+        p = prices.get(m)
+        cost = f"{p['out'] * mult:.2f}".rstrip("0").rstrip(".").replace(".", ",") if p else "?"
+        return f"{m} ({cost}{', ' + note if note else ''})"
+
+    tiers = [f"{label} : " + ", ".join(fmt(m, n) for m, n in models) + "." for label, models in GUIDE_TIERS]
+    return ("Choix du modèle (crédits réellement facturés par token de sortie) — " + tiers[0] +
+            " Attention : les modèles qui raisonnent (gpt-5*, gpt-6*, o3, magistral) facturent aussi leurs tokens de "
+            "réflexion invisibles (gpt-5-nano : ~600 tokens pour une phrase). 1min ajoute ~140 tokens cachés à chaque "
+            "appel : regrouper les petites tâches dans un seul appel. " + " ".join(tiers[1:]) +
+            " Prendre le moins cher qui suffit ; dire à l'utilisateur quel modèle est utilisé. "
+            "Liste complète : onemin_list_models.")
+
+
 def _file_chars(path: str) -> int:
-    """Taille approximative en caractères (sans lire les PDF / DOCX)."""
+    """Taille approximative en caractères (une image compte pour IMAGE_TOKENS tokens)."""
     try:
         size = os.path.getsize(path)
     except OSError:
         return 0
-    return min(size // 2 if _is_doc(path) else size, MAX_FILE_CHARS)
+    if _is_image(path):
+        return int(IMAGE_TOKENS * 3.5)
+    if os.path.splitext(path)[1].lower() in OFFICE_EXTS:
+        try:
+            return len(_office_text(path))
+        except ApiError:
+            return 0
+    return min(size // 2 if _is_doc(path) else size, _max_chars())
 
 
-def _estimate(model: str, chars_in: int, calls: int = 1, extra_in_tokens: int = 0) -> tuple[int, bool]:
+def _estimate(model: str, chars_in: int, calls: int = 1, extra_in_tokens: int = 0,
+              out_tokens: int | None = None) -> tuple[int, bool]:
     """Estimation prudente du coût en crédits. Renvoie (crédits, prix_connu)."""
     p = _prices().get(model)
     known = p is not None
     p = p or UNKNOWN_PRICE
-    out_tokens = 3000 if model.startswith(REASONING_PREFIXES) else 1500
+    if out_tokens is None:
+        out_tokens = 3000 if model.startswith(REASONING_PREFIXES) else 1500
     in_tokens = chars_in / 3.5 + extra_in_tokens * calls
     credits = (in_tokens * p["in"] + calls * out_tokens * p["out"]) * float(_config()["price_multiplier"])
     return int(credits), known
@@ -517,9 +788,9 @@ class Redactor:
 def _redactor(args: dict, files: list[str]) -> Redactor | None:
     if not args.get("redact"):
         return None
-    docs = [os.path.basename(f) for f in files if _is_doc(f)]
+    docs = [os.path.basename(f) for f in files if _is_doc(f) or _is_image(f)]
     if docs:
-        raise ApiError(f"Masquage impossible sur les PDF / DOCX envoyés en pièce jointe ({', '.join(docs)}) : "
+        raise ApiError(f"Masquage impossible sur les PDF, .doc et images envoyés tels quels ({', '.join(docs)}) : "
                        f"rien n'a été envoyé. Les convertir en texte d'abord, ou désactiver redact.")
     return Redactor(list(_config().get("redact_terms") or []) + list(args.get("redact_terms") or []))
 
@@ -529,33 +800,23 @@ def chat(args: dict) -> str:
     model = args.get("model") or DEFAULT_CHAT_MODEL
     hist = max(1, min(int(args.get("history_limit") or 10), 50))
     conv = args.get("conversation_id")
+    size = _chunk_size(args)
     chars = len(args["prompt"]) + len(args.get("system") or "") + sum(_file_chars(f) for f in files)
     extra_tokens = (hist * 400 if conv else 0) + (1500 if args.get("web_search") else 0)
-    est, known = _estimate(model, chars, 1, extra_tokens)
+    est, known = _estimate(model, chars, _calls_for(chars, size), extra_tokens)
     stop = _budget(args, est, known, f"cet appel à {model}")
     if stop:
         return stop
     red = _redactor(args, files)
-    extra, attach = _prepare_files(files)
-    prompt = args["prompt"] + extra
-    system = args.get("system")
-    if red:
-        prompt, system = red.mask(prompt), red.mask(system)
+    extra, attach, images = _prepare_files(files)
     if conv == "new":
         title = args.get("conversation_title") or args["prompt"][:60]
         conv = _new_conversation(model, red.mask(title) if red else title)
-    text = _chat_once(
-        prompt,
-        model,
-        bool(args.get("web_search")),
-        system,
-        conv,
-        hist,
-        attach,
-    )
-    if red:
-        text = red.unmask(text)
+    text, _credits, calls = _ask(args["prompt"], extra, model, args.get("system"), red, size, attach, images,
+                                 bool(args.get("web_search")), conv, hist)
     footer = f"\n\n[conversation_id : {conv}]" if conv else ""
+    if calls > 1:
+        footer += f"\n[Contenu long : traité en {calls} appels, {_fmt(_credits)} crédits]"
     if red:
         footer += f"\n[{red.summary()}]"
     if args.get("output_file"):
@@ -603,8 +864,10 @@ def process_files(args: dict) -> str:
         return json.dumps({"model": model, "files": 0, "skipped_existing": len(skipped),
                            "message": "Tous les résultats existent déjà : rien n'a été envoyé."}, ensure_ascii=False, indent=1)
 
+    size = _chunk_size(args)
     base_chars = len(instruction) + len(system or "")
-    est, known = _estimate(model, sum(base_chars + _file_chars(f) for f in files), len(files))
+    sizes = [base_chars + _file_chars(f) for f in files]
+    est, known = _estimate(model, sum(sizes), sum(_calls_for(c, size) for c in sizes))
     stop = _budget(args, est, known, f"{len(files)} fichier(s) avec {model}")
     if stop:
         return stop
@@ -612,14 +875,11 @@ def process_files(args: dict) -> str:
 
     def run(path: str) -> dict:
         try:
-            extra, attach = _prepare_files([path])
-            prompt, sys_ = instruction + extra, system
-            if red:
-                prompt, sys_ = red.mask(prompt), red.mask(sys_)
-            text, rec = _chat_call(prompt, model, False, sys_, attachments=attach)
-            if red:
-                text = red.unmask(text)
-            item = {"file": path, "ok": True, "chars": len(text), "credit": (rec.get("metadata") or {}).get("credit")}
+            extra, attach, images = _prepare_files([path])
+            text, credit, calls = _ask(instruction, extra, model, system, red, size, attach, images)
+            item = {"file": path, "ok": True, "chars": len(text), "credit": credit}
+            if calls > 1:
+                item["calls"] = calls
             if out_dir:
                 target = target_of(path)
                 if os.path.isfile(target):
@@ -1001,8 +1261,11 @@ def compare(args: dict) -> str:
     stop = _budget(args, est, all(k for _, k in ests), f"la comparaison de {len(models)} modèles")
     if stop:
         return stop
+    if chars > _chunk_size(args):
+        raise ApiError(f"Contenu trop long pour une comparaison ({_fmt(chars)} caractères, limite "
+                       f"{_fmt(_chunk_size(args))}) : rien n'a été envoyé. Utiliser un extrait, ou onemin_chat.")
     red = _redactor(args, files)
-    extra, attach = _prepare_files(files)
+    extra, attach, images = _prepare_files(files)
     prompt = args["prompt"] + extra
     system = args.get("system")
     if red:
@@ -1010,7 +1273,7 @@ def compare(args: dict) -> str:
 
     def run(m: str) -> tuple[str, str, int | None]:
         try:
-            text, rec = _chat_call(prompt, m, False, system, attachments=attach)
+            text, rec = _chat_call(prompt, m, False, system, attachments=attach, images=images)
             if red:
                 text = red.unmask(text)
             return m, text, (rec.get("metadata") or {}).get("credit")
@@ -1029,6 +1292,80 @@ def compare(args: dict) -> str:
         dest = _write_text(args["output_file"], report)
         return f"Comparaison écrite dans {dest} ({total} crédits)."
     return report
+
+
+def refresh_prices(args: dict) -> str:
+    """Relève les prix en envoyant un tout petit message à chaque modèle (payant), puis régénère la grille."""
+    prices = _prices()
+    models = [m for m in (args.get("models") or []) if m]
+    if models == ["all"]:
+        models = list(prices)
+    if not args.get("models") or models == list(prices):
+        if args.get("include_new", True):
+            try:
+                listed = [m.get("id") for m in _oai_get("/openai/v1/models").get("data", [])]
+                models += [m for m in listed if m and m not in prices]
+            except ApiError:
+                pass
+    models = list(dict.fromkeys(models))
+    est = known_all = 0
+    for m in models:
+        # ~150 tokens cachés + le prompt ; réponse d'un mot (les modèles qui raisonnent réfléchissent quand même)
+        e, k = _estimate(m, 100, 1, 160, 800 if m.startswith(REASONING_PREFIXES) else 20)
+        est += e
+        known_all += k
+    stop = _budget(args, est, known_all == len(models), f"le relevé des prix de {len(models)} modèle(s)")
+    if stop:
+        return stop
+    before = {m: (p.get("in"), p.get("out")) for m, p in prices.items()}
+
+    def probe(m: str) -> tuple[str, str | None, int]:
+        try:
+            _, rec = _chat_call("Reply with: ok", m, False, None)
+            return m, None, (rec.get("metadata") or {}).get("credit") or 0
+        except Exception as e:
+            return m, str(e)[:160], 0
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        results = list(ex.map(probe, models))
+    after = _prices()
+    changed, new, failed, spent = [], [], [], 0
+    for m, err, credit in results:
+        spent += credit
+        if err:
+            failed.append(f"{m} : {err}")
+            continue
+        p = after.get(m) or {}
+        cur = (p.get("in"), p.get("out"))
+        if m not in before:
+            new.append(f"{m} ({cur[0]} / {cur[1]})")
+        elif before[m] != cur:
+            changed.append(f"{m} : {before[m][0]} / {before[m][1]} -> {cur[0]} / {cur[1]}")
+    md_path = _write_prices_md(after)
+    lines = [f"Relevé de {len(models)} modèle(s) : {_fmt(spent)} crédits dépensés.",
+             f"Prix modifiés : {len(changed)}", *[f"  - {c}" for c in changed],
+             f"Nouveaux modèles : {len(new)}", *[f"  - {c}" for c in new],
+             f"Échecs : {len(failed)}", *[f"  - {c}" for c in failed],
+             f"Grille à jour : {PRICES_PATH} et {md_path}.",
+             "Le guide de choix des modèles sera recalculé au prochain redémarrage de Claude."]
+    return "\n".join(lines)
+
+
+def _write_prices_md(prices: dict) -> str:
+    mult = float(_config()["price_multiplier"])
+    rows = sorted(prices.items(), key=lambda kv: (kv[1].get("out") or 0, kv[0]))
+    out = ["# Tarifs 1min.ai par modèle de chat", "",
+           f"Grille relevée via l'API (`creditMetadata`), crédits par token. Mise à jour : {time.strftime('%Y-%m-%d')}.",
+           "",
+           f"> ⚠️ Facturation réelle = {mult:g} × la grille (vérifié appli web et API). 1min ajoute aussi ~140 tokens "
+           f"cachés à chaque appel.", "",
+           "| Modèle (identifiant API) | Nom | Entrée | Sortie | Crédits réels / 1 000 tokens de sortie | Contexte | Sortie max |",
+           "|---|---|---|---|---|---|---|"]
+    for m, p in rows:
+        real = _fmt((p.get("out") or 0) * mult * 1000)
+        out.append(f"| `{m}` | {p.get('name') or ''} | {p.get('in')} | {p.get('out')} | {real} | "
+                   f"{_fmt(p['ctx']) if p.get('ctx') else ''} | {_fmt(p['maxout']) if p.get('maxout') else ''} |")
+    return _write_text(os.path.join(HERE, "1min_tarifs.md"), "\n".join(out) + "\n")
 
 
 def usage(args: dict) -> str:
@@ -1098,6 +1435,8 @@ def usage(args: dict) -> str:
     return "\n".join(out)
 
 
+MODEL_GUIDE = _model_guide()
+
 TOOLS = {
     "onemin_list_models": (list_models, {
         "description": "Liste les modèles de chat disponibles via l'endpoint compatible OpenAI de 1min.ai.",
@@ -1110,7 +1449,10 @@ TOOLS = {
             "rédaction, ou décharger une tâche vers un autre modèle. Sans mémoire entre appels, sauf avec "
             "conversation_id ('new' puis l'id renvoyé) pour un vrai dialogue suivi (ex. relecture de code en plusieurs tours). "
             "Pour un contenu long, passer les fichiers via 'files' et écrire la réponse via 'output_file' plutôt que "
-            "de recopier le texte dans le prompt (économise l'abonnement Claude). " + MODEL_GUIDE
+            "de recopier le texte dans le prompt (économise l'abonnement Claude). Accepte aussi des images "
+            "(png, jpg, webp, gif : le modèle les voit, choisir un modèle multimodal) et Word / Excel / PowerPoint "
+            "(convertis en texte localement). Un contenu trop long est découpé puis synthétisé automatiquement. "
+            + MODEL_GUIDE
         ),
         "inputSchema": {
             "type": "object",
@@ -1121,7 +1463,8 @@ TOOLS = {
                 "web_search": {"type": "boolean", "description": "Active la recherche web de 1min."},
                 "files": {"type": "array", "items": {"type": "string"},
                           "description": "Fichiers locaux (chemins, dossiers ou motifs glob) lus par le serveur, sans passer "
-                                         "par la conversation : texte ajouté au prompt, PDF / DOCX envoyés en pièce jointe."},
+                                         "par la conversation : texte, Word, Excel et PowerPoint ajoutés au prompt, "
+                                         "PDF envoyés en pièce jointe, images envoyées au modèle (vision)."},
                 "output_file": {"type": "string",
                                 "description": "Si fourni, la réponse est écrite dans ce fichier et seul un court bilan est renvoyé. "
                                                "Si le fichier existe, il est d'abord sauvegardé automatiquement."},
@@ -1157,8 +1500,9 @@ TOOLS = {
         "description": (
             "Traitement en masse de fichiers texte locaux par un modèle 1min.ai : le serveur lit chaque fichier, "
             "l'envoie avec l'instruction, et écrit chaque résultat dans output_dir. Seul un bilan revient dans la "
-            "conversation, ce qui économise l'abonnement Claude. Fichiers texte (txt, md, code, csv, json, srt…) et "
-            "documents PDF / DOCX (envoyés en pièce jointe). Un résultat qui écraserait un fichier existant est "
+            "conversation, ce qui économise l'abonnement Claude. Fichiers texte (txt, md, code, csv, json, srt…), "
+            "Word / Excel / PowerPoint (convertis en texte localement), PDF (pièce jointe) et images (vision, ex. "
+            "décrire ou extraire le texte de captures). Un fichier trop long est découpé puis synthétisé. Un résultat qui écraserait un fichier existant est "
             "précédé d'une sauvegarde automatique (dossier backups du serveur). "
             + MODEL_GUIDE
         ),
@@ -1198,6 +1542,23 @@ TOOLS = {
             },
             "required": ["prompt", "models"],
         },
+    }),
+    "onemin_refresh_prices": (refresh_prices, {
+        "description": (
+            "Relève les prix actuels des modèles 1min en envoyant « Reply with: ok » à chacun (PAYANT ; utiliser "
+            "d'abord estimate_only). Par défaut : seulement les nouveaux modèles absents de la grille. models=['all'] "
+            "relève toute la grille (cher : ~700 000 crédits, surtout à cause des gros modèles qui raisonnent ; "
+            "seulement à la demande de l'utilisateur). Met à jour la grille utilisée "
+            "par les garde-fous et le guide de choix, et signale les prix modifiés et les nouveaux modèles. "
+            "La grille se met aussi à jour gratuitement à chaque appel de chat pour le modèle utilisé."
+        ),
+        "inputSchema": {"type": "object", "properties": {
+            "models": {"type": "array", "items": {"type": "string"},
+                       "description": "Modèles à relever, ou ['all'] pour toute la grille (défaut : nouveaux modèles seulement)."},
+            "include_new": {"type": "boolean", "description": "Ajouter les modèles absents de la grille (défaut true)."},
+            "estimate_only": {"type": "boolean", "description": "Seulement estimer le coût, sans rien envoyer."},
+            "max_credits": {"type": "integer", "description": "Plafond accepté pour ce relevé (avec l'accord de l'utilisateur)."},
+        }},
     }),
     "onemin_usage": (usage, {
         "description": (
@@ -1348,6 +1709,10 @@ GUARD_NOTE = (" Garde-fous : le coût est estimé avant l'envoi et l'appel est r
 for _n in ("onemin_chat", "onemin_batch", "onemin_process_files", "onemin_compare"):
     TOOLS[_n][1]["inputSchema"]["properties"].update(COMMON_PROPS)
     TOOLS[_n][1]["description"] += GUARD_NOTE
+for _n in ("onemin_chat", "onemin_process_files"):
+    TOOLS[_n][1]["inputSchema"]["properties"]["chunk_chars"] = {
+        "type": "integer",
+        "description": "Taille des parties en caractères quand le contenu est trop long (défaut 150 000)."}
 TOOLS["onemin_process_files"][1]["inputSchema"]["properties"]["skip_existing"] = {
     "type": "boolean",
     "description": "Avec output_dir : ignore les fichiers dont le résultat existe déjà (reprise d'un lot interrompu "

@@ -6,7 +6,8 @@ Claude reste le pilote ; le travail lourd ou répétitif est confié aux 60+ mod
 🇬🇧 [English version](README.md)
 
 - Un seul fichier Python, **bibliothèque standard uniquement** (aucun `pip install`)
-- 15 outils : chat, lots, traitement de fichiers, comparaison de modèles, images, voix, transcription, sons et musique, vidéo, YouTube, suivi de consommation
+- 16 outils : chat, lots, traitement de fichiers, comparaison de modèles, images, voix, transcription, sons et musique, vidéo, YouTube, suivi de consommation, relevé des prix
+- Lit le texte, **Word, Excel, PowerPoint** (convertis localement), les PDF (pièce jointe) et les **images (vision)** ; un contenu trop long est **découpé puis synthétisé** automatiquement
 - Garde-fous intégrés : estimation et plafonds avant envoi, relances sans double facturation, masquage des données sensibles, sauvegardes automatiques
 
 > Projet indépendant, sans lien avec 1min.ai.
@@ -15,11 +16,12 @@ Claude reste le pilote ; le travail lourd ou répétitif est confié aux 60+ mod
 
 | Outil | Rôle |
 |---|---|
-| `onemin_chat` | Un prompt vers n'importe quel modèle. Fichiers locaux (texte, PDF, DOCX), sortie dans un fichier, **mémoire de conversation** (`conversation_id`), recherche web |
+| `onemin_chat` | Un prompt vers n'importe quel modèle. Fichiers locaux (texte, Office, PDF, images), sortie dans un fichier, **mémoire de conversation** (`conversation_id`), recherche web |
 | `onemin_batch` | Plusieurs prompts indépendants en parallèle |
 | `onemin_process_files` | Une consigne appliquée à de nombreux fichiers ; résultats écrits sur disque, seul un bilan revient à Claude. `skip_existing` reprend un lot interrompu |
 | `onemin_compare` | La même question à 2 à 5 modèles côte à côte, avec le coût de chacun |
 | `onemin_usage` | Consommation depuis le journal local (par modèle, outil, jour) + compteur mensuel 1min |
+| `onemin_refresh_prices` | Relève les prix (payant ; nouveaux modèles seulement par défaut, `models: ["all"]` pour toute la grille). Les prix se mettent aussi à jour **gratuitement** à chaque réponse de chat |
 | `onemin_generate_image` | gpt-image-2, FLUX 2 Pro… enregistrées sur disque |
 | `onemin_text_to_speech` | OpenAI TTS, ElevenLabs |
 | `onemin_transcribe` | Transcription Whisper d'un fichier audio ou vidéo local |
@@ -32,7 +34,8 @@ Claude reste le pilote ; le travail lourd ou répétitif est confié aux 60+ mod
 
 - **Budget** : chaque appel chat / lot / fichiers / comparaison est estimé *avant* l'envoi et refusé au-delà d'un plafond par appel (50 000 crédits par défaut) ou par jour (500 000). Claude doit alors te demander ton accord et relancer avec `max_credits`. `estimate_only: true` donne l'estimation sans rien envoyer.
 - **Relances sûres** : relance automatique uniquement quand 1min n'a *pas* traité la demande (HTTP 429 / 503, connexion refusée, DNS). Un délai dépassé ou une coupure pendant l'échange n'est **jamais** relancé (l'appel a peut-être été facturé) et il est inscrit au journal avec le statut `UNKNOWN`.
-- **Masquage** (`redact: true`) : IP, e-mails, adresses MAC, mots de passe, clés d'API, jetons, JWT, clés privées et tes propres mots (`redact_terms` : noms de machines, de personnes…) sont remplacés avant l'envoi par des étiquettes stables comme `[IP-72d896]`, puis remis en clair localement dans la réponse. Idéal pour des logs ou des configs. Refusé pour les PDF / DOCX joints (impossibles à masquer).
+- **Masquage** (`redact: true`) : IP, e-mails, adresses MAC, mots de passe, clés d'API, jetons, JWT, clés privées et tes propres mots (`redact_terms` : noms de machines, de personnes…) sont remplacés avant l'envoi par des étiquettes stables comme `[IP-72d896]`, puis remis en clair localement dans la réponse. Idéal pour des logs ou des configs. Refusé pour les PDF et les images (envoyés tels quels, impossibles à masquer).
+- **Contenus longs** : au-delà de 150 000 caractères (`chunk_chars`), le texte est découpé, chaque partie traitée en parallèle, puis une synthèse finale est produite. Fichiers jusqu'à 5 millions de caractères.
 - **Sauvegardes** : tout fichier sur le point d'être écrasé est d'abord copié dans `backups/<date>/`.
 - **Journal** : une ligne JSON par appel dans `onemin_usage.jsonl`, avec le coût réellement facturé.
 

@@ -3,271 +3,539 @@
  "models": {
   "deepseek-flash": {
    "in": 0.3,
-   "out": 1.2
+   "out": 1.2,
+   "name": "DeepSeek V4.1 Flash",
+   "ctx": 1000000,
+   "maxout": 384000,
+   "checked": "2026-12-06"
   },
   "deepseek-v4-pro": {
    "in": 1.32,
-   "out": 3.96
+   "out": 3.96,
+   "name": "DeepSeek V4 Pro",
+   "ctx": 1000000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "glm-5": {
    "in": 1,
-   "out": 3.2
+   "out": 3.2,
+   "name": "GLM-5 - Z.AI",
+   "ctx": 200000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "glm-5.1": {
    "in": 1.4,
-   "out": 4.4
+   "out": 4.4,
+   "name": "GLM-5.1 - Z.AI",
+   "ctx": 200000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "glm-5.2": {
    "in": 1.4,
-   "out": 4.4
+   "out": 4.4,
+   "name": "GLM-5.2 - Z.AI",
+   "ctx": 1000000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "glm-5.3": {
    "in": 1.4,
-   "out": 4.4
+   "out": 4.4,
+   "name": "GLM-5.3 - Z.AI",
+   "ctx": 1000000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "glm-5.3-flash": {
    "in": 0.15,
-   "out": 0.5
+   "out": 0.5,
+   "name": "GLM-5.3 Flash - Z.AI",
+   "ctx": 1000000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-4.1": {
    "in": 2,
-   "out": 8
+   "out": 8,
+   "name": "GPT-4.1 - OpenAI",
+   "ctx": 1047576,
+   "maxout": 32768,
+   "checked": "2026-12-06"
   },
   "gpt-4.1-mini": {
    "in": 0.4,
-   "out": 1.6
+   "out": 1.6,
+   "name": "GPT-4.1 mini - OpenAI",
+   "ctx": 1047576,
+   "maxout": 32768,
+   "checked": "2026-12-06"
   },
   "gpt-4o": {
    "in": 2.5,
-   "out": 10
+   "out": 10,
+   "name": "GPT-4o - OpenAI",
+   "ctx": 128000,
+   "maxout": 16384,
+   "checked": "2026-12-06"
   },
   "gpt-4o-mini": {
    "in": 0.15,
-   "out": 0.6
+   "out": 0.6,
+   "name": "GPT-4o Mini - OpenAI",
+   "ctx": 128000,
+   "maxout": 16384,
+   "checked": "2026-12-06"
   },
   "gpt-5": {
    "in": 1.25,
-   "out": 10
+   "out": 10,
+   "name": "GPT-5 - OpenAI",
+   "ctx": 400000,
+   "maxout": 16384,
+   "checked": "2026-12-06"
   },
   "gpt-5-mini": {
    "in": 0.25,
-   "out": 2
+   "out": 2,
+   "name": "GPT-5 Mini - OpenAI",
+   "ctx": 400000,
+   "maxout": 16384,
+   "checked": "2026-12-06"
   },
   "gpt-5-nano": {
    "in": 0.05,
-   "out": 0.4
+   "out": 0.4,
+   "name": "GPT-5 Nano - OpenAI",
+   "ctx": 400000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-5.1": {
    "in": 1.25,
-   "out": 10
+   "out": 10,
+   "name": "GPT-5.1 - OpenAI",
+   "ctx": 400000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-5.2": {
    "in": 1.75,
-   "out": 14
+   "out": 14,
+   "name": "GPT-5.2 - OpenAI",
+   "ctx": 400000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-5.4": {
    "in": 2.5,
-   "out": 15
+   "out": 15,
+   "name": "GPT-5.4 - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-5.4-mini": {
    "in": 0.75,
-   "out": 4.5
+   "out": 4.5,
+   "name": "GPT-5.4 Mini - OpenAI",
+   "ctx": 400000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-5.4-nano": {
    "in": 0.2,
-   "out": 1.25
+   "out": 1.25,
+   "name": "GPT-5.4 Nano - OpenAI",
+   "ctx": 400000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-5.5": {
    "in": 5,
-   "out": 30
+   "out": 30,
+   "name": "GPT-5.5 - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-5.6-luna": {
    "in": 1,
-   "out": 6
+   "out": 6,
+   "name": "GPT-5.6 Luna - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-5.6-sol": {
    "in": 5,
-   "out": 30
+   "out": 30,
+   "name": "GPT-5.6 Sol - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-5.6-terra": {
    "in": 2.5,
-   "out": 15
+   "out": 15,
+   "name": "GPT-5.6 Terra - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-6-astra": {
    "in": 10,
-   "out": 50
+   "out": 50,
+   "name": "GPT-6 Astra - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-6-luna": {
    "in": 0.1,
-   "out": 0.5
+   "out": 0.5,
+   "name": "GPT-6 Luna - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-6-sol": {
    "in": 2,
-   "out": 10
+   "out": 10,
+   "name": "GPT-6 Sol - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-6.1-sol": {
    "in": 2,
-   "out": 10
+   "out": 10,
+   "name": "GPT-6.1 Sol - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-6.1-terra": {
    "in": 1,
-   "out": 5
+   "out": 5,
+   "name": "GPT-6.1 Terra - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-6.2-astra": {
    "in": 8,
-   "out": 40
+   "out": 40,
+   "name": "GPT-6.2 Astra - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "gpt-6.2-sol": {
    "in": 2,
-   "out": 10
+   "out": 10,
+   "name": "GPT-6.2 Sol - OpenAI",
+   "ctx": 1050000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "magistral-medium-latest": {
    "in": 2,
-   "out": 5
+   "out": 5,
+   "name": "Magistral Medium 1.2 - MistralAI",
+   "ctx": 128000,
+   "maxout": 40000,
+   "checked": "2026-12-06"
   },
   "magistral-small-latest": {
    "in": 0.5,
-   "out": 1.5
+   "out": 1.5,
+   "name": "Magistral Small 1.2 - MistralAI",
+   "ctx": 128000,
+   "maxout": 40000,
+   "checked": "2026-12-06"
   },
   "meta/muse-ember": {
    "in": 0.1,
-   "out": 0.5
+   "out": 0.5,
+   "name": "Muse Ember",
+   "ctx": 1048576,
+   "maxout": 943718,
+   "checked": "2026-12-06"
   },
   "meta/muse-spark-1.1": {
    "in": 1.25,
-   "out": 4.25
+   "out": 4.25,
+   "name": "Muse Spark 1.1 - MetaAI",
+   "ctx": 1048576,
+   "maxout": 131072,
+   "checked": "2026-12-06"
   },
   "meta/muse-spark-1.2": {
    "in": 1.25,
-   "out": 4.25
+   "out": 4.25,
+   "name": "Muse Spark 1.2 - MetaAI",
+   "ctx": 1048576,
+   "maxout": 131072,
+   "checked": "2026-12-06"
   },
   "meta/muse-spark-1.3": {
    "in": 1.25,
-   "out": 4.25
+   "out": 4.25,
+   "name": "Muse Spark 1.3 - MetaAI",
+   "ctx": 1048576,
+   "maxout": 131072,
+   "checked": "2026-12-06"
   },
   "meta/muse-wonder": {
    "in": 4,
-   "out": 20
+   "out": 20,
+   "name": "Muse Wonder - MetaAI",
+   "ctx": 1048576,
+   "maxout": 131072,
+   "checked": "2026-12-06"
   },
   "ministral-14b-latest": {
    "in": 0.2,
-   "out": 0.2
+   "out": 0.2,
+   "name": "Ministral 14B Latest - MistralAI",
+   "ctx": 256000,
+   "maxout": 4096,
+   "checked": "2026-12-06"
   },
   "mistral-large-2512": {
    "in": 0.5,
-   "out": 1.5
+   "out": 1.5,
+   "name": "Mistral Large 3 - MistralAI",
+   "ctx": 256000,
+   "maxout": 65536,
+   "checked": "2026-12-06"
   },
   "mistral-large-4": {
    "in": 0.7,
-   "out": 2.1
+   "out": 2.1,
+   "name": "Mistral Large 4 - MistralAI",
+   "ctx": 1000000,
+   "maxout": 256000,
+   "checked": "2026-12-06"
   },
   "mistral-large-latest": {
    "in": 2,
-   "out": 6
+   "out": 6,
+   "name": "Mistral Large 2 - MistralAI",
+   "ctx": 128000,
+   "maxout": 4096,
+   "checked": "2026-12-06"
   },
   "mistral-medium-3-5": {
    "in": 1.5,
-   "out": 7.5
+   "out": 7.5,
+   "name": "Mistral Medium 3.5 - MistralAI",
+   "ctx": 256000,
+   "maxout": 65536,
+   "checked": "2026-12-06"
   },
   "mistral-medium-latest": {
    "in": 0.4,
-   "out": 2
+   "out": 2,
+   "name": "Mistral Medium 3.1 - MistralAI",
+   "ctx": 128000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "mistral-small-2603": {
    "in": 0.15,
-   "out": 0.6
+   "out": 0.6,
+   "name": "Mistral Small 4 - MistralAI",
+   "ctx": 256000,
+   "maxout": 65536,
+   "checked": "2026-12-06"
   },
   "mistral-small-latest": {
    "in": 0.1,
-   "out": 0.3
+   "out": 0.3,
+   "name": "Mistral Small - MistralAI",
+   "ctx": 32000,
+   "maxout": 4096,
+   "checked": "2026-12-06"
   },
   "moonshotai/kimi-k2.6": {
    "in": 0.95,
-   "out": 4
+   "out": 4,
+   "name": "Kimi K2.6 -  Moonshot AI",
+   "ctx": 262144,
+   "maxout": 32768,
+   "checked": "2026-12-06"
   },
   "moonshotai/kimi-k2.7-code": {
    "in": 0.95,
-   "out": 4
+   "out": 4,
+   "name": "Kimi K2.7 Code -  Moonshot AI",
+   "ctx": 262144,
+   "maxout": 32768,
+   "checked": "2026-12-06"
   },
   "moonshotai/kimi-k3.1-pro": {
    "in": 2,
-   "out": 10
+   "out": 10,
+   "name": "Kimi K3.1 Pro -  Moonshot AI",
+   "ctx": 1048576,
+   "maxout": 943718,
+   "checked": "2026-12-06"
   },
   "o3": {
    "in": 2,
-   "out": 8
+   "out": 8,
+   "name": "o3 - OpenAI",
+   "ctx": 200000,
+   "maxout": 100000,
+   "checked": "2026-12-06"
   },
   "open-mistral-nemo": {
    "in": 0.15,
-   "out": 0.15
+   "out": 0.15,
+   "name": "Mistral Open Nemo - MistralAI",
+   "ctx": 128000,
+   "maxout": 4096,
+   "checked": "2026-12-06"
   },
   "qwen-flash": {
    "in": 0.25,
-   "out": 2
+   "out": 2,
+   "name": "Qwen Flash - Alibaba Cloud",
+   "ctx": 1000000,
+   "maxout": 32768,
+   "checked": "2026-12-06"
   },
   "qwen-max": {
    "in": 1.6,
-   "out": 6.4
+   "out": 6.4,
+   "name": "Qwen Max - Alibaba Cloud",
+   "ctx": 32768,
+   "maxout": 8192,
+   "checked": "2026-12-06"
   },
   "qwen-plus": {
    "in": 0.4,
-   "out": 1.2
+   "out": 1.2,
+   "name": "Qwen Plus - Alibaba Cloud",
+   "ctx": 128000,
+   "maxout": 8192,
+   "checked": "2026-12-06"
   },
   "qwen3.6-flash": {
    "in": 0.25,
-   "out": 1.5
+   "out": 1.5,
+   "name": "Qwen 3.6 Flash - Alibaba Cloud",
+   "ctx": 1000000,
+   "maxout": 65536,
+   "checked": "2026-12-06"
   },
   "qwen3.6-plus": {
    "in": 0.5,
-   "out": 3
+   "out": 3,
+   "name": "Qwen 3.6 Plus - Alibaba Cloud",
+   "ctx": 1000000,
+   "maxout": 65536,
+   "checked": "2026-12-06"
   },
   "qwen3.7-flash": {
    "in": 0.03,
-   "out": 0.13
+   "out": 0.13,
+   "name": "Qwen 3.7 Flash - Alibaba Cloud",
+   "ctx": 1000000,
+   "maxout": 65536,
+   "checked": "2026-12-06"
   },
   "qwen3.7-max": {
    "in": 2.5,
-   "out": 7.5
+   "out": 7.5,
+   "name": "Qwen 3.7 Max - Alibaba Cloud",
+   "ctx": 1000000,
+   "maxout": 65536,
+   "checked": "2026-12-06"
   },
   "qwen3.7-plus": {
    "in": 0.4,
-   "out": 1.6
+   "out": 1.6,
+   "name": "Qwen 3.7 Plus - Alibaba Cloud",
+   "ctx": 1000000,
+   "maxout": 65536,
+   "checked": "2026-12-06"
   },
   "qwen3.8-flash": {
    "in": 0.15,
-   "out": 0.47
+   "out": 0.47,
+   "name": "Qwen3.8 Flash - Alibaba Cloud",
+   "ctx": 1000000,
+   "maxout": 131072,
+   "checked": "2026-12-06"
   },
   "qwen3.8-max": {
    "in": 2,
-   "out": 6
+   "out": 6,
+   "name": "Qwen3.8 Max - Alibaba Cloud",
+   "ctx": 1000000,
+   "maxout": 131072,
+   "checked": "2026-12-06"
   },
   "qwen4-max": {
    "in": 1.5,
-   "out": 4.5
+   "out": 4.5,
+   "name": "Qwen4 Max - Alibaba Cloud",
+   "ctx": 1000000,
+   "maxout": 131072,
+   "checked": "2026-12-06"
   },
   "us.anthropic.claude-haiku-5-5": {
    "in": 0.11,
-   "out": 0.55
+   "out": 0.55,
+   "name": "Claude 5.5 Haiku - AWS Bedrock US",
+   "ctx": 1000000,
+   "maxout": 128000,
+   "checked": "2026-12-08"
   },
   "us.anthropic.claude-sonnet-5-5": {
    "in": 2.2,
-   "out": 11
+   "out": 11,
+   "name": "Claude 5.5 Sonnet - AWS Bedrock US",
+   "ctx": 1000000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "us.anthropic.claude-sonnet-4-6": {
    "in": 3.3,
-   "out": 16.5
+   "out": 16.5,
+   "name": "Claude 4.6 Sonnet - AWS Bedrock US",
+   "ctx": 1000000,
+   "maxout": 64000,
+   "checked": "2026-12-06"
   },
   "us.anthropic.claude-opus-5-5": {
    "in": 4.4,
-   "out": 22
+   "out": 22,
+   "name": "Claude 5.5 Opus - AWS Bedrock US",
+   "ctx": 1000000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "us.anthropic.claude-opus-4-8": {
    "in": 5.5,
-   "out": 27.5
+   "out": 27.5,
+   "name": "Claude 4.8 Opus - AWS Bedrock US",
+   "ctx": 1000000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   },
   "us.anthropic.claude-fable-5-2": {
    "in": 8.8,
-   "out": 44
+   "out": 44,
+   "name": "Claude 5.2 Fable - AWS Bedrock US",
+   "ctx": 1000000,
+   "maxout": 128000,
+   "checked": "2026-12-06"
   }
  }
 }

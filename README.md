@@ -6,7 +6,8 @@ Claude stays the pilot; heavy or repetitive work is delegated to the 60+ models 
 🇫🇷 [Version française](README.fr.md)
 
 - Single Python file, **standard library only** (no `pip install`)
-- 15 tools: chat, batch, file processing, multi-model compare, images, speech, transcription, sound/music, video, YouTube, usage tracking
+- 16 tools: chat, batch, file processing, multi-model compare, images, speech, transcription, sound/music, video, YouTube, usage tracking, price refresh
+- Reads text, **Word, Excel, PowerPoint** (converted locally), PDF (attachment) and **images (vision)**; long content is **split and synthesized** automatically
 - Built-in safeguards: cost estimate and caps before sending, safe retries, sensitive-data masking, automatic backups
 
 > Not affiliated with 1min.ai. Tool descriptions (read by Claude) are written in French; Claude handles them fine in any language.
@@ -15,11 +16,12 @@ Claude stays the pilot; heavy or repetitive work is delegated to the 60+ models 
 
 | Tool | What it does |
 |---|---|
-| `onemin_chat` | One prompt to any model. Optional local files (text, PDF, DOCX), output to file, **multi-turn memory** (`conversation_id`), web search |
+| `onemin_chat` | One prompt to any model. Optional local files (text, Office, PDF, images), output to file, **multi-turn memory** (`conversation_id`), web search |
 | `onemin_batch` | Many independent prompts in parallel |
 | `onemin_process_files` | Applies an instruction to many local files; results written to disk, only a summary goes back to Claude. `skip_existing` resumes an interrupted run |
 | `onemin_compare` | Same question to 2–5 models side by side, with the cost of each |
 | `onemin_usage` | Credit usage from the local log (per model / tool / day) + 1min monthly counter |
+| `onemin_refresh_prices` | Re-reads model prices (paid; new models only by default, `models: ["all"]` for the whole grid). Prices are also updated **for free** from every chat response |
 | `onemin_generate_image` | gpt-image-2, FLUX 2 Pro… saved to disk |
 | `onemin_text_to_speech` | OpenAI TTS, ElevenLabs |
 | `onemin_transcribe` | Whisper transcription of a local audio/video file |
@@ -32,7 +34,8 @@ Claude stays the pilot; heavy or repetitive work is delegated to the 60+ models 
 
 - **Cost guard**: every chat/batch/files/compare call is estimated *before* sending and refused above a per-call cap (default 50,000 credits) or a daily cap (default 500,000). Claude must then ask you and retry with `max_credits`. `estimate_only: true` returns the estimate without sending anything.
 - **Safe retries**: automatic retry only when 1min did *not* process the request (HTTP 429 / 503, connection refused, DNS). A timeout or a connection cut mid-exchange is **never** retried (it may already have been billed) and is logged with status `UNKNOWN`.
-- **Masking** (`redact: true`): IPs, e-mails, MAC addresses, passwords, API keys, tokens, JWTs, private keys and your own words (`redact_terms`: host names, people…) are replaced by stable salted tags such as `[IP-72d896]` before sending, then restored locally in the answer. Ideal for logs and configs. Refused for PDF/DOCX attachments (they can't be masked).
+- **Masking** (`redact: true`): IPs, e-mails, MAC addresses, passwords, API keys, tokens, JWTs, private keys and your own words (`redact_terms`: host names, people…) are replaced by stable salted tags such as `[IP-72d896]` before sending, then restored locally in the answer. Ideal for logs and configs. Refused for PDF and images (sent as-is, they can't be masked).
+- **Long content**: above 150,000 characters (`chunk_chars`), text is split, each part processed in parallel, then a final synthesis is produced. Files up to 5 M characters.
 - **Backups**: any file about to be overwritten is first copied to `backups/<date>/`.
 - **Usage log**: one JSON line per call in `onemin_usage.jsonl` with the real billed cost.
 
