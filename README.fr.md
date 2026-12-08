@@ -75,7 +75,7 @@ Redémarre complètement Claude ensuite. Test rapide sans Claude : `python onemi
 ## Ce qu'on a appris en chemin
 
 - **La facturation réelle vaut exactement 3 fois les prix `creditMetadata`** renvoyés par l'API, sur tous les modèles, dans l'appli web comme par l'API (Haiku 5.5 : 149 tokens en entrée + 4 en sortie → 18,6 d'après la grille, 56 facturés). Le serveur applique `price_multiplier: 3.0`.
-- ⚠️ **La vidéo est extrêmement chère** : un clip de 5 secondes en 720p avec Seedance 2.0 Fast a coûté **1 829 520 crédits** (presque une recharge mensuelle de 2 M). Vérifier le prix dans l'appli 1min avant.
+- ⚠️ **La vidéo est extrêmement chère** : un clip de 5 secondes en 720p avec Seedance 2.0 Fast a coûté **1 829 520 crédits** (presque une recharge mensuelle de 2 M), alors que l'appli affiche 1 360 800 pour exactement les mêmes réglages : l'API a facturé **34 % de plus** (signalé à 1min). Activer ou non l'audio ne change pas le prix dans l'appli.
 - 1min ajoute **environ 140 tokens de consignes cachées à chaque appel** : regrouper les petites tâches dans un seul appel.
 - Les modèles qui raisonnent (gpt-5*, gpt-6*, o3, magistral) facturent leurs tokens de réflexion invisibles : gpt-5-nano a utilisé ~620 tokens pour une phrase.
 - **Les modèles Claude ne marchent que sur l'API native** (`/api/chat-with-ai`) avec des identifiants Bedrock : `us.anthropic.claude-haiku-5-5`, `-sonnet-5-5`, `-opus-5-5`, `-fable-5-2`… Ils ne sont pas sur l'endpoint compatible OpenAI `/openai/v1`.
