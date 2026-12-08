@@ -33,7 +33,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 BASE = "https://api.1min.ai"
-SERVER_INFO = {"name": "onemin", "version": "0.9.0"}
+SERVER_INFO = {"name": "onemin", "version": "0.9.1"}
 DEFAULT_CHAT_MODEL = "us.anthropic.claude-haiku-5-5"
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
 
@@ -764,6 +764,12 @@ def _media_guard(args: dict, ftype: str, model: str, label: str, units: int = 1)
                        f"le modèle, la durée, la résolution et ce coût, puis relancer avec confirm=true s'il accepte.")
     if est is not None:
         return _budget({k: v for k, v in args.items() if k != "estimate_only"}, est, True, label)
+    if ftype in CONFIRM_TYPES and not args.get("accept_unknown_cost"):
+        # Leçon du premier test : une vidéo Seedance de 5 s a coûté 1 829 520 crédits. 1min ne permet pas de
+        # plafonner un appel ; sans coût connu, on exige donc un montant maximal accepté par l'utilisateur.
+        raise ApiError(f"Coût inconnu pour {label} : rien n'a été envoyé. Une vidéo peut coûter plus d'un million de "
+                       f"crédits et le serveur ne peut pas la plafonner. Vérifier le prix affiché dans l'appli 1min, le présenter "
+                       f"à l'utilisateur, puis relancer avec confirm=true et accept_unknown_cost=true s'il accepte.")
     if args.get("max_credits") is None and _today_credits() >= int(_config()["max_day_credits"]):
         raise ApiError(f"Garde-fou : plafond journalier ({_fmt(_config()['max_day_credits'])} crédits) déjà atteint. "
                        f"Rien n'a été envoyé. Relancer avec max_credits après accord de l'utilisateur.")
@@ -1777,8 +1783,9 @@ TOOLS = {
     }),
     "onemin_generate_video": (generate_video, {
         "description": (
-            "Génère une vidéo (TRÈS coûteux en crédits : toujours confirmer modèle, durée et résolution avec "
-            "l'utilisateur avant). Pas encore testé en réel : signaler toute erreur de champ. Modèles : "
+            "Génère une vidéo. EXTRÊMEMENT coûteux : bytedance/seedance-2.0-fast, 5 s en 720p = 1 829 520 crédits "
+            "(test réel du 2026-12-08), soit presque une recharge mensuelle. Toujours présenter modèle, durée, "
+            "résolution et coût à l'utilisateur avant. Modèles : "
             "bytedance/seedance-2.0-fast (défaut), bytedance/seedance-2.0, bytedance/seedance-2.5, kling, "
             "veo3-video, sora-2, sora-2-pro, hailuo, luma (image vers vidéo, image_path obligatoire). "
             "Si la génération dépasse max_wait_seconds, renvoie un task_id pour onemin_get_result."
@@ -1849,6 +1856,9 @@ MEDIA_PROPS = {
     "estimate_only": {"type": "boolean", "description": "N'envoie rien : renvoie le coût estimé d'après les appels précédents."},
     "max_credits": {"type": "integer", "description": "Plafond accepté pour cet appel (avec l'accord de l'utilisateur)."},
 }
+UNKNOWN_COST_PROP = {"type": "boolean",
+                     "description": "Vidéo / musique dont le coût n'a jamais été observé : true seulement si "
+                                    "l'utilisateur accepte explicitement un coût inconnu (peut dépasser 1 million)."}
 CONFIRM_PROP = {"type": "boolean",
                 "description": "Obligatoire pour la vidéo et la musique : true seulement après accord explicite de "
                                "l'utilisateur sur le modèle, la durée, la résolution et le coût."}
@@ -1857,6 +1867,7 @@ for _n in ("onemin_generate_image", "onemin_youtube", "onemin_text_to_speech", "
     TOOLS[_n][1]["inputSchema"]["properties"].update(MEDIA_PROPS)
 for _n in ("onemin_generate_sound", "onemin_generate_video", "onemin_feature"):
     TOOLS[_n][1]["inputSchema"]["properties"]["confirm"] = CONFIRM_PROP
+    TOOLS[_n][1]["inputSchema"]["properties"]["accept_unknown_cost"] = UNKNOWN_COST_PROP
 for _n in ("onemin_chat", "onemin_process_files"):
     TOOLS[_n][1]["inputSchema"]["properties"]["chunk_chars"] = {
         "type": "integer",

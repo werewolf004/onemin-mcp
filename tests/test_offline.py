@@ -254,6 +254,13 @@ class TestMediaGuard(Base):
         feat.assert_not_called()
         self.assertIn("confirm=true", str(e.exception))
 
+    def test_unknown_video_cost_needs_explicit_acceptance(self):
+        with mock.patch.object(m, "_feature") as feat:
+            with self.assertRaises(m.ApiError) as e:
+                m.generate_video({"prompt": "un chat", "confirm": True})
+        feat.assert_not_called()
+        self.assertIn("accept_unknown_cost", str(e.exception))
+
     def test_music_requires_confirm(self):
         with mock.patch.object(m, "_feature") as feat:
             with self.assertRaises(m.ApiError):

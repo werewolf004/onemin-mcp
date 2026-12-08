@@ -28,7 +28,7 @@ Claude reste le pilote ; le travail lourd ou répétitif est confié aux 60+ mod
 | `onemin_text_to_speech` | OpenAI TTS, ElevenLabs |
 | `onemin_transcribe` | Transcription Whisper d'un fichier audio ou vidéo local |
 | `onemin_generate_sound` | Effets sonores ou musique ElevenLabs |
-| `onemin_generate_video` | Seedance, Kling, Veo 3, Sora 2, Hailuo, Luma (⚠️ non testé, coûteux) |
+| `onemin_generate_video` | Seedance, Kling, Veo 3, Sora 2, Hailuo, Luma (⚠️ très cher, voir plus bas) |
 | `onemin_youtube` | Résumé, transcription ou traduction d'une vidéo YouTube |
 | `onemin_list_models`, `onemin_upload`, `onemin_get_result`, `onemin_feature` | Liste des modèles, envoi de fichiers, résultats asynchrones, accès brut à `/api/features` |
 
@@ -75,6 +75,7 @@ Redémarre complètement Claude ensuite. Test rapide sans Claude : `python onemi
 ## Ce qu'on a appris en chemin
 
 - **La facturation réelle vaut exactement 3 fois les prix `creditMetadata`** renvoyés par l'API, sur tous les modèles, dans l'appli web comme par l'API (Haiku 5.5 : 149 tokens en entrée + 4 en sortie → 18,6 d'après la grille, 56 facturés). Le serveur applique `price_multiplier: 3.0`.
+- ⚠️ **La vidéo est extrêmement chère** : un clip de 5 secondes en 720p avec Seedance 2.0 Fast a coûté **1 829 520 crédits** (presque une recharge mensuelle de 2 M). Vérifier le prix dans l'appli 1min avant.
 - 1min ajoute **environ 140 tokens de consignes cachées à chaque appel** : regrouper les petites tâches dans un seul appel.
 - Les modèles qui raisonnent (gpt-5*, gpt-6*, o3, magistral) facturent leurs tokens de réflexion invisibles : gpt-5-nano a utilisé ~620 tokens pour une phrase.
 - **Les modèles Claude ne marchent que sur l'API native** (`/api/chat-with-ai`) avec des identifiants Bedrock : `us.anthropic.claude-haiku-5-5`, `-sonnet-5-5`, `-opus-5-5`, `-fable-5-2`… Ils ne sont pas sur l'endpoint compatible OpenAI `/openai/v1`.

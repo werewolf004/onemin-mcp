@@ -28,7 +28,7 @@ Claude stays the pilot; heavy or repetitive work is delegated to the 60+ models 
 | `onemin_text_to_speech` | OpenAI TTS, ElevenLabs |
 | `onemin_transcribe` | Whisper transcription of a local audio/video file |
 | `onemin_generate_sound` | ElevenLabs sound effects or music |
-| `onemin_generate_video` | Seedance, Kling, Veo 3, Sora 2, Hailuo, Luma (⚠️ untested, expensive) |
+| `onemin_generate_video` | Seedance, Kling, Veo 3, Sora 2, Hailuo, Luma (⚠️ very expensive, see below) |
 | `onemin_youtube` | Summarize / transcribe / translate a YouTube video |
 | `onemin_list_models`, `onemin_upload`, `onemin_get_result`, `onemin_feature` | Model list, asset upload, async results, raw access to any `/api/features` type |
 
@@ -75,6 +75,7 @@ Fully restart Claude afterwards. Quick check without Claude: `python onemin_test
 ## Things we learned the hard way
 
 - **Real billing is exactly 3× the `creditMetadata` prices** returned by the API, on every model, web app and API alike (Haiku 5.5: 149 in + 4 out tokens → 18.6 by the grid, 56 billed). The server applies `price_multiplier: 3.0`.
+- ⚠️ **Video is extremely expensive**: a 5-second 720p clip with Seedance 2.0 Fast cost **1,829,520 credits** (almost a 2 M monthly refill). Check the price in the 1min web app first.
 - 1min adds **~140 hidden prompt tokens to every call**: group many tiny tasks into one call.
 - Reasoning models (gpt-5*, gpt-6*, o3, magistral) bill invisible reasoning tokens: gpt-5-nano used ~620 output tokens for one sentence.
 - **Claude models only work on the native API** (`/api/chat-with-ai`) with Bedrock-style IDs: `us.anthropic.claude-haiku-5-5`, `-sonnet-5-5`, `-opus-5-5`, `-fable-5-2`… They are not on the OpenAI-compatible `/openai/v1` endpoint.
