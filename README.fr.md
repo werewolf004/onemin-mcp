@@ -40,7 +40,7 @@ Claude reste le pilote ; le travail lourd ou répétitif est confié aux 60+ mod
 - **Masquage** (`redact: true`) : IP, e-mails, adresses MAC, mots de passe, clés d'API, jetons, JWT, clés privées, noms d'utilisateur (chemins personnels, logs SSH / PAM / sudo, `user=`), noms de machines des logs syslog, domaines internes (`.lan`, `.local`, `.home`…) et tes propres mots (`redact_terms` : noms de machines, de personnes…) sont remplacés avant l'envoi par des étiquettes stables comme `[IP-72d896]`, puis remis en clair localement dans la réponse. Idéal pour des logs ou des configs. Refusé pour les PDF et les images (envoyés tels quels, impossibles à masquer).
 - **Contenus longs** : au-delà de 150 000 caractères (`chunk_chars`), le texte est découpé, chaque partie traitée en parallèle, puis une synthèse finale est produite. Fichiers jusqu'à 5 millions de caractères.
 - **Sauvegardes** : tout fichier sur le point d'être écrasé est d'abord copié dans `backups/<date>/`.
-- **Journal** : une ligne JSON par appel dans `onemin_usage.jsonl`, avec le coût réellement facturé.
+- **Journal** : chaque appel est noté `PENDING` *avant* l'envoi (identifiant local + empreinte de la requête, jamais le texte), puis clos avec le coût réellement facturé ou `UNKNOWN`. `onemin_usage` signale les tentatives interrompues et **réconcilie** le journal avec le compteur mensuel 1min : il affiche les crédits facturés absents du journal (appli web, réponses perdues).
 
 ## Installation
 

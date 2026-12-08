@@ -33,7 +33,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 BASE = "https://api.1min.ai"
-SERVER_INFO = {"name": "onemin", "version": "0.8.0"}
+SERVER_INFO = {"name": "onemin", "version": "0.9.0"}
 DEFAULT_CHAT_MODEL = "us.anthropic.claude-haiku-5-5"
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
 
@@ -78,9 +78,34 @@ def _config() -> dict:
     return cfg
 
 
+_CTX = threading.local()
+
+
+def _write_log(entry: dict) -> None:
+    try:
+        with _LOG_LOCK, open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def _pending(model: str | None, ftype: str | None, payload) -> str:
+    """Note l'appel AVANT l'envoi (statut PENDING) avec un identifiant local et l'empreinte de la requête.
+    La ligne de résultat écrite ensuite par _log porte le même identifiant : une tentative n'est jamais perdue,
+    même si le serveur s'arrête pendant l'appel."""
+    import hashlib
+    import uuid as _uuid
+    cid = _uuid.uuid4().hex[:12]
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
+    _write_log({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tool": CURRENT_TOOL, "model": model, "type": ftype,
+                "status": "PENDING", "cid": cid, "req": hashlib.sha256(raw.encode()).hexdigest()[:12]})
+    _CTX.cid = cid
+    return cid
+
+
 def _log(rec: dict | None, model: str | None = None, ftype: str | None = None, error: str | None = None,
          status: str | None = None) -> None:
-    """Ajoute une ligne au journal local de consommation (une ligne JSON par appel)."""
+    """Ajoute la ligne de résultat d'un appel au journal (rattachée à sa ligne PENDING par cid)."""
     rec = rec or {}
     md = rec.get("metadata") or {}
     tu = rec.get("teamUser") or {}
@@ -98,11 +123,11 @@ def _log(rec: dict | None, model: str | None = None, ftype: str | None = None, e
     }
     if error:
         entry["error"] = error[:200]
-    try:
-        with _LOG_LOCK, open(LOG_PATH, "a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-    except OSError:
-        pass
+    cid = getattr(_CTX, "cid", None)
+    if cid:
+        entry["cid"] = cid
+        _CTX.cid = None
+    _write_log(entry)
 
 
 # ---------------------------------------------------------------- HTTP
@@ -227,6 +252,7 @@ def _chat_call(prompt: str, model: str, web_search: bool, system: str | None,
             po["attachments"]["files"] = attachments
         if images:
             po["attachments"]["images"] = images
+    _pending(model, "UNIFY_CHAT_WITH_AI", po)
     try:
         res = _native("/api/chat-with-ai", {"type": "UNIFY_CHAT_WITH_AI", "model": model, "promptObject": po})
     except ApiTimeout as e:
@@ -1027,6 +1053,7 @@ def generate_image(args: dict) -> str:
     stop = _media_guard(args, "IMAGE_GENERATOR", model, f"{po.get('n') or 1} image(s) avec {model}")
     if stop:
         return stop
+    _pending(model, "IMAGE_GENERATOR", po)
     try:
         res = _native("/api/features", {"type": "IMAGE_GENERATOR", "model": model, "promptObject": po}, timeout=300)
     except ApiTimeout as e:
@@ -1037,6 +1064,7 @@ def generate_image(args: dict) -> str:
         raise
     rec = res.get("aiRecord")
     if not rec:
+        _log(None, model, "IMAGE_GENERATOR", "réponse inattendue")
         raise ApiError(f"Réponse inattendue : {json.dumps(res)[:1500]}")
     _log(rec)
 
@@ -1095,6 +1123,7 @@ def _feature(body: dict, use_async: bool = False, max_wait: int = 600) -> dict:
     """Appelle /api/features. En mode asynchrone, interroge /api/results jusqu'au résultat ou max_wait."""
     if use_async:
         body = {**body, "async": True}
+    _pending(body.get("model"), body.get("type"), body.get("promptObject"))
     try:
         res = _native("/api/features", body, timeout=300)
     except ApiTimeout as e:
@@ -1105,6 +1134,7 @@ def _feature(body: dict, use_async: bool = False, max_wait: int = 600) -> dict:
         raise
     rec = res.get("aiRecord")
     if not rec:
+        _log(None, body.get("model"), body.get("type"), "réponse inattendue")
         raise ApiError(f"Réponse inattendue : {json.dumps(res)[:1500]}")
     deadline = time.time() + max_wait
     while rec.get("status") == "PROCESSING" and time.time() < deadline:
@@ -1451,6 +1481,19 @@ def _write_prices_md(prices: dict) -> str:
     return _write_text(os.path.join(HERE, "1min_tarifs.md"), "\n".join(out) + "\n")
 
 
+def _reconcile(rows: list[dict]) -> tuple[int, str | None]:
+    """Compare le journal au compteur mensuel 1min (croissant) renvoyé à chaque réponse réussie.
+    Entre deux relevés successifs, compteur(b) - compteur(a) - coût(b) = crédits facturés sans être journalisés."""
+    month = time.strftime("%Y-%m")
+    pts = sorted(((r["used_month"], r.get("credit") or 0, r.get("ts") or "") for r in rows
+                  if r.get("used_month") is not None and (r.get("ts") or "").startswith(month)),
+                 key=lambda x: x[0])
+    if len(pts) < 2:
+        return 0, None
+    gap = sum(max(0, b[0] - a[0] - b[1]) for a, b in zip(pts, pts[1:]))
+    return gap, f"{len(pts)} relevés, du {min(p[2] for p in pts)[:16]} au {max(p[2] for p in pts)[:16]}"
+
+
 def usage(args: dict) -> str:
     period = args.get("period") or "month"
     now = time.time()
@@ -1475,7 +1518,10 @@ def usage(args: dict) -> str:
                     continue
                 rows.append(r)
     last = next((r for r in reversed(rows) if r.get("used_month") is not None), None)
-    sel = [r for r in rows if (r.get("ts") or "") >= start]
+    closed = {r.get("cid") for r in rows if r.get("cid") and r.get("status") != "PENDING"}
+    open_attempts = [r for r in rows if r.get("status") == "PENDING" and r.get("cid") not in closed
+                     and (r.get("ts") or "") >= start]
+    sel = [r for r in rows if (r.get("ts") or "") >= start and r.get("status") != "PENDING"]
     by_model: dict = {}
     by_tool: dict = {}
     by_day: dict = {}
@@ -1505,6 +1551,13 @@ def usage(args: dict) -> str:
     if unknown:
         out.append(f"- Réponses perdues (statut UNKNOWN) : {unknown}. Elles ont peut-être été facturées sans apparaître "
                    f"dans le journal : comparer avec le compteur 1min ci-dessous.")
+    if open_attempts:
+        out.append(f"- Tentatives interrompues (envoyées sans résultat noté, serveur arrêté pendant l'appel) : "
+                   f"{len(open_attempts)}. Elles ont peut-être été facturées.")
+    gap, span = _reconcile(rows)
+    if span:
+        out.append(f"- Réconciliation du mois avec le compteur 1min ({span}) : {_fmt(gap)} crédits facturés par 1min "
+                   f"sans apparaître dans le journal (appli web, autres scripts ou réponses perdues).")
     if last:
         used, lim = last.get("used_month"), last.get("limit_month")
         pct = f" ({used * 100 / lim:.1f} %)" if lim else ""

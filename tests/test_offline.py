@@ -162,6 +162,55 @@ class TestRetries(Base):
         self.assertIn('"status": "UNKNOWN"', rd(m.LOG_PATH))
 
 
+# ------------------------------------------------------------------ journal avant l'appel + réconciliation
+def log_lines():
+    return [json.loads(x) for x in rd(m.LOG_PATH).splitlines() if x.strip()]
+
+
+class TestJournal(Base):
+    def test_pending_then_success_share_cid(self):
+        rec = {"status": "SUCCESS", "model": "deepseek-flash", "metadata": {"credit": 42},
+               "aiRecordDetail": {"resultObject": ["ok"]}}
+        with mock.patch.object(m, "_native", return_value={"aiRecord": rec}):
+            m._chat_call("bonjour", "deepseek-flash", False, None)
+        pending, result = log_lines()
+        self.assertEqual(pending["status"], "PENDING")
+        self.assertEqual(result["status"], "SUCCESS")
+        self.assertEqual(pending["cid"], result["cid"])
+        self.assertTrue(pending["req"])
+        self.assertNotIn("bonjour", rd(m.LOG_PATH))          # seule une empreinte du prompt est notée
+
+    def test_timeout_closes_attempt_as_unknown(self):
+        with mock.patch.object(m, "_native", side_effect=m.ApiTimeout("perdu")):
+            with self.assertRaises(m.ApiTimeout):
+                m._chat_call("hi", "deepseek-flash", False, None)
+        pending, result = log_lines()
+        self.assertEqual((pending["status"], result["status"]), ("PENDING", "UNKNOWN"))
+        self.assertEqual(pending["cid"], result["cid"])
+
+    def test_interrupted_attempt_reported(self):
+        m._pending("deepseek-flash", "UNIFY_CHAT_WITH_AI", {"prompt": "x"})   # le serveur « meurt » ici
+        m._CTX.cid = None
+        self.assertIn("Tentatives interrompues", m.usage({"period": "today"}))
+
+    def test_pending_not_counted_as_call(self):
+        m._pending("deepseek-flash", "UNIFY_CHAT_WITH_AI", {"prompt": "x"})
+        m._CTX.cid = None
+        self.assertIn("Appels : 0", m.usage({"period": "today"}))
+
+    def test_reconcile_finds_unlogged_credits(self):
+        ts = m.time.strftime("%Y-%m-%dT10:00:0")
+        rows = [{"ts": ts + "1", "used_month": 1000, "credit": 50},
+                {"ts": ts + "2", "used_month": 1100, "credit": 100},   # rien d'invisible
+                {"ts": ts + "3", "used_month": 1500, "credit": 150}]   # 250 facturés hors journal
+        gap, span = m._reconcile(rows)
+        self.assertEqual(gap, 250)
+        self.assertIn("3 relevés", span)
+
+    def test_reconcile_needs_two_points(self):
+        self.assertEqual(m._reconcile([{"ts": m.time.strftime("%Y-%m-%d"), "used_month": 5, "credit": 1}]), (0, None))
+
+
 # ------------------------------------------------------------------ budget
 class TestBudget(Base):
     def test_estimate_only_sends_nothing(self):

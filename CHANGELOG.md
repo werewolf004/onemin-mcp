@@ -2,6 +2,14 @@
 
 Toutes les évolutions notables du projet. / All notable changes to this project.
 
+## [0.9.0] — 2026-12-08
+
+### Ajouté / Added
+- **Journal écrit avant l'envoi** : chaque appel est noté `PENDING` avec un identifiant local et une empreinte de la requête (jamais le texte), puis clos en `SUCCESS`, `ERROR` ou `UNKNOWN` avec le même identifiant. Une tentative interrompue (serveur arrêté pendant l'appel) reste visible dans `onemin_usage`.
+  *Write-ahead log: every call is recorded as `PENDING` (local id + request hash) before sending, then closed with the same id.*
+- **Réconciliation avec le compteur 1min** : `onemin_usage` compare les relevés successifs du compteur mensuel au journal et affiche les crédits facturés sans y apparaître (appli web, autres scripts, réponses perdues).
+  *Reconciliation against the 1min monthly counter.*
+
 ## [0.8.0] — 2026-12-08
 
 ### Ajouté / Added
@@ -27,6 +35,7 @@ Première version publiée. / First public release.
 - 15 outils : chat (avec mémoire, fichiers, recherche web), lots, traitement de fichiers, comparaison de modèles, images, voix, transcription, sons et musique, vidéo, YouTube, suivi de consommation.
 - Garde-fou budget (estimation avant envoi, plafonds par appel et par jour), relances sans double facturation, statut `UNKNOWN` pour les réponses perdues, masquage des données sensibles, reprise des lots (`skip_existing`), sauvegardes automatiques.
 
+[0.9.0]: https://github.com/werewolf004/onemin-mcp/releases/tag/v0.9.0
 [0.8.0]: https://github.com/werewolf004/onemin-mcp/releases/tag/v0.8.0
 [0.7.0]: https://github.com/werewolf004/onemin-mcp/releases/tag/v0.7.0
 [0.6.0]: https://github.com/werewolf004/onemin-mcp/releases/tag/v0.6.0

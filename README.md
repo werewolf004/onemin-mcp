@@ -40,7 +40,7 @@ Claude stays the pilot; heavy or repetitive work is delegated to the 60+ models 
 - **Masking** (`redact: true`): IPs, e-mails, MAC addresses, passwords, API keys, tokens, JWTs, private keys, user names (home paths, SSH/PAM/sudo logs, `user=`), syslog host names, internal domains (`.lan`, `.local`, `.home`…) and your own words (`redact_terms`: host names, people…) are replaced by stable salted tags such as `[IP-72d896]` before sending, then restored locally in the answer. Ideal for logs and configs. Refused for PDF and images (sent as-is, they can't be masked).
 - **Long content**: above 150,000 characters (`chunk_chars`), text is split, each part processed in parallel, then a final synthesis is produced. Files up to 5 M characters.
 - **Backups**: any file about to be overwritten is first copied to `backups/<date>/`.
-- **Usage log**: one JSON line per call in `onemin_usage.jsonl` with the real billed cost.
+- **Usage log**: every call is written as `PENDING` *before* sending (local id + request hash, never the text), then closed with the real billed cost or `UNKNOWN`. `onemin_usage` reports interrupted attempts and **reconciles** the log with the 1min monthly counter, showing credits billed but missing from the log (web app use, lost responses).
 
 ## Installation
 
