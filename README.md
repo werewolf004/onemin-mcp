@@ -1,5 +1,7 @@
 # onemin-mcp
 
+[![Tests](https://github.com/werewolf004/onemin-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/werewolf004/onemin-mcp/actions/workflows/tests.yml)
+
 **An MCP server that plugs [1min.ai](https://1min.ai) into Claude (Claude Code and Claude Desktop).**
 Claude stays the pilot; heavy or repetitive work is delegated to the 60+ models of your 1min.ai account (GPT, DeepSeek, Qwen, Mistral, Kimi, Claude via AWS Bedrock…), paid with 1min credits instead of your Claude subscription.
 
@@ -33,8 +35,9 @@ Claude stays the pilot; heavy or repetitive work is delegated to the 60+ models 
 ## Safeguards
 
 - **Cost guard**: every chat/batch/files/compare call is estimated *before* sending and refused above a per-call cap (default 50,000 credits) or a daily cap (default 500,000). Claude must then ask you and retry with `max_credits`. `estimate_only: true` returns the estimate without sending anything.
+- **Media guard**: images, speech, sound, music, video and YouTube calls are estimated from your past calls (1min doesn't publish these prices) and capped like chat. **Video and music require `confirm: true`**, given only after your explicit OK.
 - **Safe retries**: automatic retry only when 1min did *not* process the request (HTTP 429 / 503, connection refused, DNS). A timeout or a connection cut mid-exchange is **never** retried (it may already have been billed) and is logged with status `UNKNOWN`.
-- **Masking** (`redact: true`): IPs, e-mails, MAC addresses, passwords, API keys, tokens, JWTs, private keys and your own words (`redact_terms`: host names, people…) are replaced by stable salted tags such as `[IP-72d896]` before sending, then restored locally in the answer. Ideal for logs and configs. Refused for PDF and images (sent as-is, they can't be masked).
+- **Masking** (`redact: true`): IPs, e-mails, MAC addresses, passwords, API keys, tokens, JWTs, private keys, user names (home paths, SSH/PAM/sudo logs, `user=`), syslog host names, internal domains (`.lan`, `.local`, `.home`…) and your own words (`redact_terms`: host names, people…) are replaced by stable salted tags such as `[IP-72d896]` before sending, then restored locally in the answer. Ideal for logs and configs. Refused for PDF and images (sent as-is, they can't be masked).
 - **Long content**: above 150,000 characters (`chunk_chars`), text is split, each part processed in parallel, then a final synthesis is produced. Files up to 5 M characters.
 - **Backups**: any file about to be overwritten is first copied to `backups/<date>/`.
 - **Usage log**: one JSON line per call in `onemin_usage.jsonl` with the real billed cost.
@@ -81,6 +84,14 @@ Fully restart Claude afterwards. Quick check without Claude: `python onemin_test
 - A team member with a monthly credit limit of 0 gets `MEMBER_CREDIT_LIMIT_REACHED` on every call.
 
 See [PRICES.md](PRICES.md) for the per-model price table (recorded 2026-12-06).
+
+## Tests
+
+```
+python -m unittest discover -s tests -v
+```
+
+Offline only: no network call, no credit spent. They run on every push (Linux and Windows, Python 3.9 to 3.13). See [CHANGELOG.md](CHANGELOG.md) for the version history.
 
 ## License
 

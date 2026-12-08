@@ -1,5 +1,7 @@
 # onemin-mcp
 
+[![Tests](https://github.com/werewolf004/onemin-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/werewolf004/onemin-mcp/actions/workflows/tests.yml)
+
 **Un serveur MCP qui branche [1min.ai](https://1min.ai) sur Claude (Claude Code et Claude Desktop).**
 Claude reste le pilote ; le travail lourd ou répétitif est confié aux 60+ modèles de ton compte 1min.ai (GPT, DeepSeek, Qwen, Mistral, Kimi, Claude via AWS Bedrock…), payé en crédits 1min au lieu de ton abonnement Claude.
 
@@ -33,8 +35,9 @@ Claude reste le pilote ; le travail lourd ou répétitif est confié aux 60+ mod
 ## Garde-fous
 
 - **Budget** : chaque appel chat / lot / fichiers / comparaison est estimé *avant* l'envoi et refusé au-delà d'un plafond par appel (50 000 crédits par défaut) ou par jour (500 000). Claude doit alors te demander ton accord et relancer avec `max_credits`. `estimate_only: true` donne l'estimation sans rien envoyer.
+- **Garde-fou des médias** : images, voix, sons, musique, vidéo et YouTube sont estimés d'après tes appels précédents (1min ne publie pas ces prix) et plafonnés comme le chat. **La vidéo et la musique exigent `confirm: true`**, donné seulement après ton accord explicite.
 - **Relances sûres** : relance automatique uniquement quand 1min n'a *pas* traité la demande (HTTP 429 / 503, connexion refusée, DNS). Un délai dépassé ou une coupure pendant l'échange n'est **jamais** relancé (l'appel a peut-être été facturé) et il est inscrit au journal avec le statut `UNKNOWN`.
-- **Masquage** (`redact: true`) : IP, e-mails, adresses MAC, mots de passe, clés d'API, jetons, JWT, clés privées et tes propres mots (`redact_terms` : noms de machines, de personnes…) sont remplacés avant l'envoi par des étiquettes stables comme `[IP-72d896]`, puis remis en clair localement dans la réponse. Idéal pour des logs ou des configs. Refusé pour les PDF et les images (envoyés tels quels, impossibles à masquer).
+- **Masquage** (`redact: true`) : IP, e-mails, adresses MAC, mots de passe, clés d'API, jetons, JWT, clés privées, noms d'utilisateur (chemins personnels, logs SSH / PAM / sudo, `user=`), noms de machines des logs syslog, domaines internes (`.lan`, `.local`, `.home`…) et tes propres mots (`redact_terms` : noms de machines, de personnes…) sont remplacés avant l'envoi par des étiquettes stables comme `[IP-72d896]`, puis remis en clair localement dans la réponse. Idéal pour des logs ou des configs. Refusé pour les PDF et les images (envoyés tels quels, impossibles à masquer).
 - **Contenus longs** : au-delà de 150 000 caractères (`chunk_chars`), le texte est découpé, chaque partie traitée en parallèle, puis une synthèse finale est produite. Fichiers jusqu'à 5 millions de caractères.
 - **Sauvegardes** : tout fichier sur le point d'être écrasé est d'abord copié dans `backups/<date>/`.
 - **Journal** : une ligne JSON par appel dans `onemin_usage.jsonl`, avec le coût réellement facturé.
@@ -81,6 +84,14 @@ Redémarre complètement Claude ensuite. Test rapide sans Claude : `python onemi
 - Un membre d'équipe avec une limite mensuelle de 0 reçoit `MEMBER_CREDIT_LIMIT_REACHED` à chaque appel.
 
 Voir [PRICES.md](PRICES.md) pour la grille des prix par modèle (relevée le 2026-12-06).
+
+## Tests
+
+```
+python -m unittest discover -s tests -v
+```
+
+Hors ligne uniquement : aucun appel réseau, aucun crédit dépensé. Ils tournent à chaque publication (Linux et Windows, Python 3.9 à 3.13). Historique des versions : [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

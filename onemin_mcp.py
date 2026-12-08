@@ -33,7 +33,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 BASE = "https://api.1min.ai"
-SERVER_INFO = {"name": "onemin", "version": "0.7.0"}
+SERVER_INFO = {"name": "onemin", "version": "0.8.0"}
 DEFAULT_CHAT_MODEL = "us.anthropic.claude-haiku-5-5"
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
 
@@ -703,6 +703,47 @@ def _budget(args: dict, est: int, known: bool, label: str) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------- garde-fou des médias
+
+CONFIRM_TYPES = {"TEXT_TO_VIDEO", "IMAGE_TO_VIDEO", "MUSIC_GENERATOR"}  # toujours confirmées par l'utilisateur
+
+
+def _media_estimate(ftype: str, model: str) -> int | None:
+    """Coût par appel appris du journal : le plus élevé des 20 derniers appels réussis (prudent)."""
+    seen: list[int] = []
+    if os.path.isfile(LOG_PATH):
+        with open(LOG_PATH, encoding="utf-8") as f:
+            for line in f:
+                if f'"type": "{ftype}"' not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if r.get("model") == model and r.get("status") == "SUCCESS" and r.get("credit"):
+                    seen.append(int(r["credit"]))
+    return max(seen[-20:]) if seen else None
+
+
+def _media_guard(args: dict, ftype: str, model: str, label: str, units: int = 1) -> str | None:
+    """Estimation, plafonds et confirmation pour les fonctions médias (prix non publiés par 1min)."""
+    unit = _media_estimate(ftype, model)
+    est = unit * max(1, units) if unit is not None else None
+    cost = f"environ {_fmt(est)} crédits (d'après les appels précédents)" if est is not None else \
+        "coût inconnu (jamais utilisé via ce serveur)"
+    if args.get("estimate_only"):
+        return f"Estimation pour {label} : {cost}. Rien n'a été envoyé."
+    if ftype in CONFIRM_TYPES and not args.get("confirm"):
+        raise ApiError(f"Confirmation requise pour {label} : {cost}. Rien n'a été envoyé. Présenter à l'utilisateur "
+                       f"le modèle, la durée, la résolution et ce coût, puis relancer avec confirm=true s'il accepte.")
+    if est is not None:
+        return _budget({k: v for k, v in args.items() if k != "estimate_only"}, est, True, label)
+    if args.get("max_credits") is None and _today_credits() >= int(_config()["max_day_credits"]):
+        raise ApiError(f"Garde-fou : plafond journalier ({_fmt(_config()['max_day_credits'])} crédits) déjà atteint. "
+                       f"Rien n'a été envoyé. Relancer avec max_credits après accord de l'utilisateur.")
+    return None
+
+
 # ---------------------------------------------------------------- masquage des données sensibles
 
 _IP4 = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
@@ -716,12 +757,28 @@ REDACT_PATTERNS = [
     ("SECRET", re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|"
                           r"AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})"), 0),
     ("EMAIL", re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b"), 0),
+    # utilisateurs : chemins personnels, logs SSH / PAM, champs user=…
+    ("USER", re.compile(r"(?i)(?:\b[A-Z]:\\Users\\|/home/|/Users/)([^\\/\s\"'<>|:*?]+)"), 1),
+    ("USER", re.compile(r"\bfor (?:invalid user |illegal user |user )?([A-Za-z0-9._-]+) from\b"), 1),
+    ("USER", re.compile(r"\b(?:session (?:opened|closed) for user|for user|by user) ([A-Za-z0-9._-]+)"), 1),
+    ("USER", re.compile(r"(?i)\b(?:user|username|login|ruser|euser|account|owner)\s*[=:]\s*\"?([A-Za-z0-9._@-]+)"), 1),
+    # machines : champ hôte des lignes syslog, noms de domaine internes
+    ("HOST", re.compile(r"(?m)^(?:[A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?"
+                        r"(?:Z|[+-]\d\d:?\d\d)?) ([A-Za-z0-9._-]+) "), 1),
+    ("HOST", re.compile(r"(?i)\b(?:[a-z0-9-]+\.)+(?:local|lan|home|internal|intra|corp|localdomain|home\.arpa|"
+                        r"private|priv|box)\b"), 0),
     ("MAC", re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b"), 0),
     ("IP", re.compile(r"(?<![\w:])(?:(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|"
                       r"(?:[0-9A-Fa-f]{1,4}:){1,7}:(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4}){0,6})?)(?![\w:])"), 0),
     ("IP", re.compile(rf"\b{_IP4}(?:\.{_IP4}){{3}}\b"), 0),
     ("TOKEN", re.compile(r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}\b"), 0),
 ]
+
+
+TAG_RX = re.compile(r"\[(?:KEY|JWT|SECRET|EMAIL|MAC|IP|TOKEN|NOM|USER|HOST)-[0-9a-f]{6}\]")
+# Comptes système laissés en clair : utiles pour comprendre une attaque, sans rien révéler de personnel.
+KEEP_USERS = {"root", "admin", "administrator", "nobody", "daemon", "www-data", "sshd", "systemd", "postfix", "mail",
+              "invalid", "unknown", "guest", "test", "ubuntu", "pi", "user", "public"}
 
 
 def _redact_salt() -> str:
@@ -753,6 +810,8 @@ class Redactor:
         self._lock = threading.Lock()
 
     def _tag(self, kind: str, value: str) -> str:
+        if TAG_RX.fullmatch(value) or (kind == "USER" and value.lower() in KEEP_USERS):
+            return value  # déjà masqué, ou compte système sans intérêt à cacher
         tag = f"[{kind}-{self._h((self.salt + value).encode()).hexdigest()[:6]}]"
         with self._lock:
             self.tags[tag] = value
@@ -776,8 +835,7 @@ class Redactor:
     def unmask(self, text: str) -> str:
         if not self.tags:
             return text
-        return re.sub(r"\[(?:KEY|JWT|SECRET|EMAIL|MAC|IP|TOKEN|NOM)-[0-9a-f]{6}\]",
-                      lambda m: self.tags.get(m.group(0), m.group(0)), text)
+        return TAG_RX.sub(lambda m: self.tags.get(m.group(0), m.group(0)), text)
 
     def summary(self) -> str:
         if not self.counts:
@@ -966,6 +1024,9 @@ def generate_image(args: dict) -> str:
         po.setdefault("n", 1)
     if isinstance(args.get("extra"), dict):
         po.update(args["extra"])
+    stop = _media_guard(args, "IMAGE_GENERATOR", model, f"{po.get('n') or 1} image(s) avec {model}")
+    if stop:
+        return stop
     try:
         res = _native("/api/features", {"type": "IMAGE_GENERATOR", "model": model, "promptObject": po}, timeout=300)
     except ApiTimeout as e:
@@ -1151,6 +1212,9 @@ def youtube(args: dict) -> str:
         po["targetLanguage"] = args.get("language") or "French"
     body = {"type": ftype, "model": args.get("model") or "gpt-4o-mini", "conversationId": ftype,
             "videoUrl": url, "promptObject": po}
+    stop = _media_guard(args, ftype, body["model"], f"la vidéo YouTube ({action})")
+    if stop:
+        return stop
     return _result_text(_feature(body))
 
 
@@ -1164,11 +1228,17 @@ def text_to_speech(args: dict) -> str:
     else:
         po = {"text": args["text"], "voice": args.get("voice") or "nova",
               "response_format": args.get("format") or "mp3", "speed": args.get("speed") or 1.0}
+    stop = _media_guard(args, "TEXT_TO_SPEECH", model, f"la synthèse vocale avec {model}")
+    if stop:
+        return stop
     rec = _feature({"type": "TEXT_TO_SPEECH", "model": model, "conversationId": "TEXT_TO_SPEECH", "promptObject": po})
     return _file_report(rec, _save_files(rec, _out_dir(args, "1min_audio"), ".mp3"))
 
 
 def transcribe(args: dict) -> str:
+    stop = _media_guard(args, "SPEECH_TO_TEXT", "whisper-1", "la transcription")
+    if stop:
+        return stop
     key = _upload(args["file_path"])["key"]
     po: dict = {"audioUrl": key, "response_format": args.get("format") or "text"}
     if args.get("language"):
@@ -1191,6 +1261,10 @@ def generate_sound(args: dict) -> str:
               "prompt_influence": 0.3, "output_format": "mp3_44100_128", "loop": bool(args.get("loop", False))}
         body = {"type": "TEXT_TO_SOUND", "model": "elevenlabs-text-to-sound", "conversationId": "TEXT_TO_SOUND",
                 "promptObject": po}
+    stop = _media_guard(args, body["type"], body["model"],
+                        f"{'la musique' if kind == 'music' else 'le son'} de {po.get('music_length_ms', 0) // 1000 or po.get('duration_seconds')} s")
+    if stop:
+        return stop
     rec = _feature(body, use_async=True, max_wait=int(args.get("max_wait_seconds") or 300))
     if rec.get("status") == "PROCESSING":
         return f"Toujours en cours. Récupère le résultat plus tard avec onemin_get_result(task_id='{rec['uuid']}')."
@@ -1216,6 +1290,12 @@ def generate_video(args: dict) -> str:
     model = args.get("model") or "bytedance/seedance-2.0-fast"
     ftype, defaults = VIDEO_PRESETS.get(model, ("TEXT_TO_VIDEO", {}))
     po = {**defaults, "prompt": args["prompt"]}
+    if isinstance(args.get("options"), dict):
+        po.update(args["options"])
+    details = ", ".join(f"{k}={po[k]}" for k in ("duration", "seconds", "veo3_duration", "resolution", "size") if k in po)
+    stop = _media_guard(args, ftype, model, f"la vidéo {model} ({details})")
+    if stop:
+        return stop
     if args.get("image_path"):
         key = _upload(args["image_path"])["key"]
         if model == "luma":
@@ -1239,6 +1319,9 @@ def generate_video(args: dict) -> str:
 
 
 def raw_feature(args: dict) -> str:
+    stop = _media_guard(args, args["type"], args["model"], f"{args['type']} avec {args['model']}")
+    if stop:
+        return stop
     body = {"type": args["type"], "model": args["model"], "promptObject": args.get("prompt_object") or {}}
     if args.get("conversation_id"):
         body["conversationId"] = args["conversation_id"]
@@ -1709,6 +1792,18 @@ GUARD_NOTE = (" Garde-fous : le coût est estimé avant l'envoi et l'appel est r
 for _n in ("onemin_chat", "onemin_batch", "onemin_process_files", "onemin_compare"):
     TOOLS[_n][1]["inputSchema"]["properties"].update(COMMON_PROPS)
     TOOLS[_n][1]["description"] += GUARD_NOTE
+MEDIA_PROPS = {
+    "estimate_only": {"type": "boolean", "description": "N'envoie rien : renvoie le coût estimé d'après les appels précédents."},
+    "max_credits": {"type": "integer", "description": "Plafond accepté pour cet appel (avec l'accord de l'utilisateur)."},
+}
+CONFIRM_PROP = {"type": "boolean",
+                "description": "Obligatoire pour la vidéo et la musique : true seulement après accord explicite de "
+                               "l'utilisateur sur le modèle, la durée, la résolution et le coût."}
+for _n in ("onemin_generate_image", "onemin_youtube", "onemin_text_to_speech", "onemin_transcribe",
+           "onemin_generate_sound", "onemin_generate_video", "onemin_feature"):
+    TOOLS[_n][1]["inputSchema"]["properties"].update(MEDIA_PROPS)
+for _n in ("onemin_generate_sound", "onemin_generate_video", "onemin_feature"):
+    TOOLS[_n][1]["inputSchema"]["properties"]["confirm"] = CONFIRM_PROP
 for _n in ("onemin_chat", "onemin_process_files"):
     TOOLS[_n][1]["inputSchema"]["properties"]["chunk_chars"] = {
         "type": "integer",
